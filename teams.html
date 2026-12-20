@@ -50,8 +50,9 @@
   <footer class="footer"><p>谜题乐园 · 一个学习中的全栈项目</p></footer>
   <div id="toast" class="toast hidden"></div>
 
+  <!-- Supabase SDK（本地版，避免 CDN 加载失败）必须先于 config.js -->
+  <script src="js/vendor/supabase.js"></script>
   <script src="js/config.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/store.js"></script>
   <script src="js/common.js"></script>
 </body>

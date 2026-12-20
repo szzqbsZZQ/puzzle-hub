@@ -25,9 +25,20 @@ const IS_DEMO_MODE =
   SUPABASE_CONFIG.anonKey.includes('YOUR_');
 
 let supabaseClient = null;
-if (!IS_DEMO_MODE && typeof window.supabase !== 'undefined') {
-  supabaseClient = window.supabase.createClient(
-    SUPABASE_CONFIG.url,
-    SUPABASE_CONFIG.anonKey
-  );
+if (!IS_DEMO_MODE) {
+  if (typeof window.supabase === 'undefined' || !window.supabase.createClient) {
+    // SDK 未加载：给出可读提示，而不是让后续代码报 null is not an object
+    console.error('Supabase SDK 未加载成功，请检查 js/vendor/supabase.js 是否存在');
+    window.__supabaseLoadError = '数据库组件加载失败，请刷新页面重试';
+  } else {
+    try {
+      supabaseClient = window.supabase.createClient(
+        SUPABASE_CONFIG.url,
+        SUPABASE_CONFIG.anonKey
+      );
+    } catch (e) {
+      console.error('Supabase 初始化失败:', e);
+      window.__supabaseLoadError = '数据库初始化失败：' + (e.message || e);
+    }
+  }
 }
