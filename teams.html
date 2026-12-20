@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>团队 · 谜题乐园</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>谜题乐园</span></a>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-link">首页</a>
+        <a href="puzzles.html" class="nav-link">解谜</a>
+        <a href="challenges.html" class="nav-link">脑力题目</a>
+        <a href="teams.html" class="nav-link active">团队</a>
+      </nav>
+      <nav class="nav-actions">
+        <span id="userChip" class="user-chip hidden"></span>
+        <a id="loginLink" href="login.html" class="btn btn-ghost">登录</a>
+        <a id="registerLink" href="login.html?mode=register" class="btn btn-primary">免费注册</a>
+        <button id="logoutBtn" class="btn btn-ghost hidden">退出</button>
+      </nav>
+    </div>
+  </header>
+
+  <div id="demoBanner" class="demo-banner hidden">
+    <span class="demo-dot"></span><span>当前为 <strong>演示模式</strong>，配置 Supabase 后启用真实数据。</span>
+  </div>
+
+  <main class="container container-narrow">
+    <div class="page-head">
+      <div><h1>👥 团队</h1><p>成员积分榜，还有一起玩的桌游</p></div>
+    </div>
+    <div class="coming-soon">
+      <div class="big-icon">👥</div>
+      <h2>这个模块正在筹建中</h2>
+      <p>数据库已预留团队、成员、积分、桌游对局与得分表。桌游部分比较复杂，会在最后单独设计——你可以先把想玩的桌游截图发给我。</p>
+      <ul class="plan-list">
+        <li class="done">数据库表设计（teams / team_members / point_events / game_sessions / game_scores）</li>
+        <li>团队创建与成员管理</li>
+        <li>活动积分榜</li>
+        <li>桌游对局记录与胜负得分</li>
+      </ul>
+      <p style="margin-top:24px"><a href="puzzles.html" class="btn btn-primary" style="background:var(--gradient-green)">先去玩解谜模块 →</a></p>
+    </div>
+  </main>
+
+  <footer class="footer"><p>谜题乐园 · 一个学习中的全栈项目</p></footer>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/store.js"></script>
+  <script src="js/common.js"></script>
+</body>
+</html>

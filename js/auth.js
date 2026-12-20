@@ -1,0 +1,62 @@
+/* 登录/注册页逻辑 */
+
+let mode = 'login';
+
+function setMode(next) {
+  mode = next;
+  const isLogin = mode === 'login';
+  $('tabLogin').classList.toggle('active', isLogin);
+  $('tabRegister').classList.toggle('active', !isLogin);
+  $('authTitle').textContent = isLogin ? '欢迎回来' : '创建账号';
+  $('authSubtitle').textContent = isLogin ? '登录以继续你的脑力之旅' : '加入谜题乐园，开始挑战';
+  $('authSubmit').textContent = isLogin ? '登录' : '注册';
+  $('authHint').innerHTML = isLogin
+    ? '还没有账号？<a href="?mode=register" id="switchLink">免费注册</a>'
+    : '已有账号？<a href="?mode=login" id="switchLink">去登录</a>';
+  $('authError').classList.add('hidden');
+  $('switchLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    setMode(mode === 'login' ? 'register' : 'login');
+    history.replaceState(null, '', '?mode=' + mode);
+  });
+}
+
+function showError(msg) {
+  $('authError').textContent = msg;
+  $('authError').classList.remove('hidden');
+}
+
+(async function init() {
+  if (IS_DEMO_MODE) {
+    const hint = document.createElement('p');
+    hint.style.cssText = 'text-align:center;font-size:12px;color:#92400e;background:#fef3c7;padding:8px 12px;border-radius:8px;margin-top:16px;';
+    hint.textContent = '演示模式：任意邮箱 + 6 位以上密码即可登录体验';
+    document.querySelector('.auth-card').appendChild(hint);
+  }
+
+  const params = new URLSearchParams(location.search);
+  setMode(params.get('mode') === 'register' ? 'register' : 'login');
+  $('tabLogin').addEventListener('click', () => setMode('login'));
+  $('tabRegister').addEventListener('click', () => setMode('register'));
+
+  $('authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('email').value.trim();
+    const password = $('password').value;
+    const btn = $('authSubmit');
+    btn.disabled = true; btn.textContent = '请稍候…';
+    $('authError').classList.add('hidden');
+    try {
+      if (mode === 'register') { await signUp(email, password); showToast('注册成功！'); }
+      else { await signIn(email, password); showToast('登录成功！'); }
+      setTimeout(() => { location.href = 'index.html'; }, 500);
+    } catch (err) {
+      let msg = err.message || '操作失败';
+      if (msg.includes('Invalid login credentials')) msg = '邮箱或密码不正确';
+      else if (msg.includes('User already registered')) msg = '该邮箱已注册，请直接登录';
+      else if (msg.includes('Password should be at least')) msg = '密码至少需要 6 位';
+      showError(msg);
+      btn.disabled = false; btn.textContent = mode === 'login' ? '登录' : '注册';
+    }
+  });
+})();

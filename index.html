@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>谜题乐园 · Puzzle Hub</title>
+  <meta name="description" content="解谜、脑力题目、团队活动，一个网站全都有。" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>谜题乐园</span></a>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-link active">首页</a>
+        <a href="puzzles.html" class="nav-link">解谜</a>
+        <a href="challenges.html" class="nav-link">脑力题目</a>
+        <a href="teams.html" class="nav-link">团队</a>
+      </nav>
+      <nav class="nav-actions">
+        <span id="userChip" class="user-chip hidden"></span>
+        <a id="loginLink" href="login.html" class="btn btn-ghost">登录</a>
+        <a id="registerLink" href="login.html?mode=register" class="btn btn-primary">免费注册</a>
+        <button id="logoutBtn" class="btn btn-ghost hidden">退出</button>
+      </nav>
+    </div>
+  </header>
+
+  <div id="demoBanner" class="demo-banner hidden">
+    <span class="demo-dot"></span>
+    <span>当前为 <strong>演示模式</strong>：数据保存在本地浏览器。配置 Supabase 后自动启用真实登录与数据库。</span>
+    <a href="README.md" target="_blank">查看配置说明 →</a>
+  </div>
+
+  <main class="container">
+    <section class="hero">
+      <h1>玩在一起，<span class="gradient-text">脑力全开</span></h1>
+      <p>出谜题、解谜题、刷脑力题目冲排行榜，还能和团队一起玩桌游、攒积分。你的所有脑力活动，都在这里。</p>
+    </section>
+
+    <section class="status-strip" id="statusStrip">
+      <div class="status-item"><div class="num" id="statPuzzles">0</div><div class="lab">谜题</div></div>
+      <div class="status-item"><div class="num" id="statChallenges">0</div><div class="lab">脑力题目</div></div>
+      <div class="status-item"><div class="num" id="statTeams">0</div><div class="lab">团队</div></div>
+      <div class="status-item"><div class="num" id="statPlayers">0</div><div class="lab">玩家</div></div>
+    </section>
+
+    <section class="module-grid">
+      <a href="puzzles.html" class="module-card m1">
+        <div class="module-icon">🧩</div>
+        <h2>解谜</h2>
+        <div class="module-en">Puzzle</div>
+        <p>发挥创意出一道谜题，或挑战别人出的谜题，看看谁能解开。</p>
+        <ul class="feature-list">
+          <li>上传自己的谜题（文字 + 图片）</li>
+          <li>做他人的谜题并提交答案</li>
+          <li>记录解题进度与尝试次数</li>
+        </ul>
+        <span class="btn btn-primary">进入解谜 →</span>
+      </a>
+
+      <a href="challenges.html" class="module-card m2">
+        <div class="module-icon">🧠</div>
+        <h2>脑力题目</h2>
+        <div class="module-en">Brain Teaser</div>
+        <p>精心准备的脑力挑战，答对得分，还能冲上排行榜成为大脑王者。</p>
+        <ul class="feature-list">
+          <li>预置的各类脑力题目</li>
+          <li>在线作答、即时判分</li>
+          <li>实时排行榜</li>
+        </ul>
+        <span class="btn btn-primary" style="background:var(--gradient-cyan)">进入挑战 →</span>
+      </a>
+
+      <a href="teams.html" class="module-card m3">
+        <div class="module-icon">👥</div>
+        <h2>团队 <span class="badge-soon">筹备中</span></h2>
+        <div class="module-en">Team</div>
+        <p>加入团队，成员活动攒积分上榜单，还能一起玩桌游、记录每一局胜负。</p>
+        <ul class="feature-list">
+          <li>团队成员管理</li>
+          <li>活动积分榜</li>
+          <li>桌游对局与得分记录</li>
+        </ul>
+        <span class="btn btn-primary" style="background:var(--gradient-green)">进入团队 →</span>
+      </a>
+    </section>
+  </main>
+
+  <footer class="footer"><p>谜题乐园 · 前端 GitHub Pages + 后端 Supabase · 一个学习中的全栈项目</p></footer>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/store.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/home.js"></script>
+</body>
+</html>

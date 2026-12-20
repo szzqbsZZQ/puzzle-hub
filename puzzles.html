@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>解谜 · 谜题乐园</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>谜题乐园</span></a>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-link">首页</a>
+        <a href="puzzles.html" class="nav-link active">解谜</a>
+        <a href="challenges.html" class="nav-link">脑力题目</a>
+        <a href="teams.html" class="nav-link">团队</a>
+      </nav>
+      <nav class="nav-actions">
+        <span id="userChip" class="user-chip hidden"></span>
+        <a id="loginLink" href="login.html" class="btn btn-ghost">登录</a>
+        <a id="registerLink" href="login.html?mode=register" class="btn btn-primary">免费注册</a>
+        <button id="logoutBtn" class="btn btn-ghost hidden">退出</button>
+      </nav>
+    </div>
+  </header>
+
+  <div id="demoBanner" class="demo-banner hidden">
+    <span class="demo-dot"></span><span>当前为 <strong>演示模式</strong>：谜题和解题记录保存在本地浏览器。</span>
+  </div>
+
+  <main class="container">
+    <div class="page-head">
+      <div><h1>🧩 解谜</h1><p>出一道谜题考考大家，或挑战别人的谜题</p></div>
+      <button id="showFormBtn" class="btn btn-primary">+ 出一道谜题</button>
+    </div>
+
+    <!-- 出题表单 -->
+    <section id="puzzleForm" class="panel hidden">
+      <div class="panel-title">✏️ 创建新谜题</div>
+      <div class="form-row">
+        <label for="pTitle">谜题标题</label>
+        <input id="pTitle" type="text" placeholder="例如：猜一个字 / 数列推理" maxlength="60" />
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="pCategory">分类</label>
+          <select id="pCategory">
+            <option>逻辑</option><option>文字</option><option>数字</option>
+            <option>图形</option><option>脑筋急转弯</option><option>其他</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="pDifficulty">难度</label>
+          <select id="pDifficulty">
+            <option value="easy">简单</option><option value="medium" selected>中等</option><option value="hard">困难</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="pContent">谜面 <span style="font-weight:400;color:var(--text-muted)">（题目描述，把线索写清楚）</span></label>
+        <textarea id="pContent" maxlength="1000" placeholder="例如：什么东西越洗越脏？"></textarea>
+      </div>
+      <div class="form-row">
+        <label for="pImage">配图链接（可选）</label>
+        <input id="pImage" type="text" placeholder="图片的网址 https://... （演示模式可用；真实模式支持上传）" />
+      </div>
+      <div class="form-row">
+        <label for="pAnswer">答案 <span style="font-weight:400;color:var(--text-muted)">（别人看不到，只有提交后校验）</span></label>
+        <input id="pAnswer" type="text" placeholder="正确答案" maxlength="200" />
+      </div>
+      <div class="form-foot">
+        <span class="char-count">提示：答案不区分大小写和首尾空格</span>
+        <div style="display:flex;gap:10px">
+          <button id="cancelFormBtn" class="btn btn-ghost">取消</button>
+          <button id="submitPuzzleBtn" class="btn btn-primary">发布谜题</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 谜题列表 -->
+    <section class="section-head">
+      <h2>谜题列表</h2>
+      <span id="puzzleCount" class="idea-count">共 0 题</span>
+    </section>
+    <div id="puzzlesList" class="grid-2">
+      <div class="loading">加载中…</div>
+    </div>
+  </main>
+
+  <!-- 做题弹窗 -->
+  <div id="solveModal" class="modal-mask hidden">
+    <div class="modal">
+      <button class="modal-close" id="closeModalBtn">×</button>
+      <div id="solveBadge"></div>
+      <h3 id="solveTitle"></h3>
+      <div id="solveContent" class="modal-content"></div>
+      <div class="form-row">
+        <label for="answerInput">你的答案</label>
+        <input id="answerInput" type="text" placeholder="输入你的答案" />
+      </div>
+      <div id="solveResult"></div>
+      <div style="display:flex;gap:10px;margin-top:8px">
+        <button id="closeModalBtn2" class="btn btn-ghost">关闭</button>
+        <button id="submitAnswerBtn" class="btn btn-primary">提交答案</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer"><p>谜题乐园 · 解谜模块（第一阶段）</p></footer>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/store.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/puzzles.js"></script>
+</body>
+</html>
