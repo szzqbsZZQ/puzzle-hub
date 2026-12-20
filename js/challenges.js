@@ -7,6 +7,19 @@ let currentUser = null;
 let allChallenges = [];
 let myAttempts = {};
 let currentChallenge = null;
+let visibleChallenges = [];   // 当前展示的一批题目
+const BATCH_SIZE = 6;          // 每批最多显示题数
+
+/** 随机抽取一批题目（洗牌后取前 N 个），不足 N 个则全部显示 */
+function shuffleBatch() {
+  const arr = allChallenges.slice();
+  // Fisher-Yates 洗牌
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  visibleChallenges = arr.slice(0, BATCH_SIZE);
+}
 
 const diffLabel = { easy: '简单', medium: '中等', hard: '困难' };
 
@@ -31,12 +44,15 @@ function renderMyStatus() {
 /** 渲染题目列表 */
 function renderChallenges() {
   const list = $('challengesList');
-  $('challengeCount').textContent = `共 ${allChallenges.length} 题`;
-  if (!allChallenges.length) {
+  const total = allChallenges.length;
+  $('challengeCount').textContent = total > BATCH_SIZE
+    ? `本批 ${visibleChallenges.length} 题 / 共 ${total} 题`
+    : `共 ${total} 题`;
+  if (!visibleChallenges.length) {
     list.innerHTML = `<div class="empty-state">还没有题目，快来挑战吧</div>`;
     return;
   }
-  list.innerHTML = allChallenges.map((c) => {
+  list.innerHTML = visibleChallenges.map((c) => {
     const st = myAttempts[c.id];
     const solvedTag = st && st.solved ? `<span class="solved-tag">✓ 已答对</span>` : '';
     return `
@@ -192,9 +208,17 @@ function initTabs() {
   $('solveModal').onclick = (e) => { if (e.target === $('solveModal')) closeSolve(); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSolve(); });
 
+  // 换一批按钮
+  $('shuffleBtn').onclick = () => {
+    shuffleBatch();
+    renderChallenges();
+    showToast('已为你换了一批新题目 🎲');
+  };
+
   try {
     allChallenges = await fetchChallenges();
     if (currentUser) myAttempts = await fetchMyAttempts(currentUser.id);
+    shuffleBatch();
     renderMyStatus();
     renderChallenges();
   } catch (e) {
