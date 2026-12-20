@@ -263,5 +263,18 @@ drop policy if exists "用户可记录得分" on public.game_scores;
 create policy "用户可记录得分" on public.game_scores for insert with check (auth.uid() = user_id);
 
 -- ============================================================
+-- 6. 授权（关键！新版 Supabase 默认取消了对表的 GRANT，必须手动补上）
+--    RLS 策略只负责过滤行，GRANT 负责让角色有访问表的资格，两者缺一不可
+-- ============================================================
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+
+-- 让视图也可读
+grant select on public.leaderboard to anon, authenticated;
+
+-- ============================================================
 -- 完成！
 -- ============================================================
