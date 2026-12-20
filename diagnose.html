@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>连接诊断 · 谜题乐园</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:720px;margin:40px auto;padding:0 20px;background:#0f1115;color:#e5e7eb;line-height:1.7}
+  h2{color:#a78bfa}
+  #out{background:#1a1d24;padding:20px;border-radius:12px;font-family:ui-monospace,monospace;font-size:14px;word-break:break-all}
+  .ok{color:#4ade80}.fail{color:#f87171}.warn{color:#fbbf24}
+</style>
+</head>
+<body>
+<h2>🔍 Supabase 连接诊断</h2>
+<p>这个页面会自动测试你的浏览器到 Supabase 的连接。请把下面的结果截图发给我。</p>
+<div id="out">检测中，请稍候…</div>
+
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script>
+(function(){
+  const out = document.getElementById('out');
+  let html = '';
+  const log = (label, text, cls) => {
+    html += '<div>' + label + ' <span class="' + (cls||'') + '">' + text + '</span></div>';
+    out.innerHTML = html;
+  };
+
+  log('1. SDK 加载：', (typeof window.supabase !== 'undefined' && window.supabase.createClient) ? '成功' : '失败', 'ok');
+  log('2. 运行模式：', IS_DEMO_MODE ? '演示模式' : '真实数据库模式', IS_DEMO_MODE ? 'warn' : 'ok');
+  log('3. 客户端初始化：', supabaseClient ? '成功' : '失败', supabaseClient ? 'ok' : 'fail');
+  log('4. 项目地址：', SUPABASE_CONFIG.url, '');
+
+  // 测试 REST API 连通性
+  const t0 = Date.now();
+  fetch(SUPABASE_CONFIG.url + '/rest/v1/puzzles?select=id&limit=1', {
+    headers: { 'apikey': SUPABASE_CONFIG.anonKey }
+  }).then(async res => {
+    const txt = await res.text();
+    log('5. 数据库连接：', 'HTTP ' + res.status + '（' + (Date.now()-t0) + 'ms）', res.ok ? 'ok' : 'fail');
+    log('   返回内容：', txt.substring(0, 120), '');
+  }).catch(e => {
+    log('5. 数据库连接：', '失败 - ' + (e.message || e), 'fail');
+    log('   提示：', '这是网络问题，浏览器无法连到 Supabase', 'warn');
+  });
+
+  // 测试 Auth 服务
+  setTimeout(async () => {
+    const t1 = Date.now();
+    try {
+      const { data, error } = await supabaseClient.auth.getSession();
+      log('6. 登录服务：', error ? '错误 - ' + error.message : '连接成功（' + (Date.now()-t1) + 'ms）', error ? 'fail' : 'ok');
+    } catch (e) {
+      log('6. 登录服务：', '失败 - ' + (e.message || e), 'fail');
+    }
+    log('', '—— 诊断完成，请截图发我 ——', 'warn');
+  }, 300);
+})();
+</script>
+</body>
+</html>
