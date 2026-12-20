@@ -15,6 +15,9 @@ const K = {
   POINTS: 'ph_points',
   SESSIONS: 'ph_sessions',
   SCORES: 'ph_scores',
+  PROFILES: 'ph_profiles',
+  LIGHTUP: 'ph_lightup',
+  LIGHTUP_ATTEMPTS: 'ph_lightup_attempts',
 };
 
 /* ---------- 本地存储工具 ---------- */
@@ -315,6 +318,191 @@ async function fetchLeaderboard() {
     return Object.values(map).sort((a, b) => b.total_points - a.total_points || b.solved_count - a.solved_count);
   }
   const { data, error } = await supabaseClient.from('leaderboard').select('*').limit(50);
+  if (error) throw error;
+  return data || [];
+}
+
+/* ============================================================
+ * 第二阶段：用户角色 / 昵称 / 管理 / 点灯游戏
+ * ============================================================ */
+
+/** 获取当前用户资料（含 role、is_banned） */
+async function getMyProfile() {
+  const user = await getSession();
+  if (!user) return null;
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const profiles = lsGet(K.PROFILES, {});
+    if (!profiles[user.id]) profiles[user.id] = { id: user.id, username: userName(user), role: Object.keys(profiles).length === 0 ? 'admin' : 'member', is_banned: false };
+    lsSet(K.PROFILES, profiles);
+    return profiles[user.id];
+  }
+  const { data } = await supabaseClient.from('profiles').select('id, username, role, is_banned, created_at').eq('id', user.id).maybeSingle();
+  return data || null;
+}
+
+/** 是否管理员 */
+async function isAdmin() {
+  const p = await getMyProfile();
+  return !!(p && p.role === 'admin');
+}
+
+/** 修改昵称（自己 或 管理员改他人） */
+async function updateUsername(userId, newName) {
+  newName = String(newName || '').trim();
+  if (!newName) throw new Error('昵称不能为空');
+  if (newName.length > 20) throw new Error('昵称最多 20 个字');
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const profiles = lsGet(K.PROFILES, {});
+    profiles[userId] = profiles[userId] || { id: userId, role: 'member', is_banned: false };
+    profiles[userId].username = newName;
+    lsSet(K.PROFILES, profiles);
+    // 同步当前用户对象
+    const me = lsGet(K.USER, null);
+    if (me && me.id === userId) { me.name = newName; lsSet(K.USER, me); }
+    return newName;
+  }
+  const { error } = await supabaseClient.from('profiles').update({ username: newName }).eq('id', userId);
+  if (error) throw error;
+  return newName;
+}
+
+/* ---------- 点灯游戏 ---------- */
+/** 点灯题目列表（演示模式含种子题） */
+async function fetchLightupPuzzles() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    if (!localStorage.getItem(K.LIGHTUP)) {
+      lsSet(K.LIGHTUP, [
+        { id: 'l1', title: '点灯入门 · 5×5', description: '放灯泡照亮所有白格，灯泡之间不能互相照到。', difficulty: 'easy', size: 5, points: 10,
+          grid: [['w','w','b','w','w'],['w','b','w','w','w'],['b','w','w','w','b'],['w','w','w','b','w'],['w','w','b','w','w']] },
+        { id: 'l2', title: '数字挑战 · 5×5', description: '数字黑格表示四周相邻的灯泡数量。', difficulty: 'medium', size: 5, points: 20,
+          grid: [['w','w','w','w','w'],['w',{n:2},'w','b','w'],['w','w','w','w','w'],['b','w',{n:1},'w','w'],['w','w','w','w','b']] },
+        { id: 'l3', title: '进阶棋阵 · 6×6', description: '更大棋盘，综合照亮、阻挡与数字约束。', difficulty: 'hard', size: 6, points: 30,
+          grid: [['w','w','b','w','w','w'],['w','w','w',{n:2},'w','w'],['b','w','w','w','w','b'],['w','w','w','w','w','w'],['w',{n:1},'w','w','b','w'],['w','w','w','w','w','w']] },
+      ]);
+    }
+    return lsGet(K.LIGHTUP, []);
+  }
+  const { data, error } = await supabaseClient.from('lightup_puzzles')
+    .select('id, title, description, difficulty, grid, size, points, status')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+/** 记录点灯通关 */
+async function recordLightupSolve(puzzleId, userId, moves) {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
+    let rec = arr.find(x => x.puzzle_id === puzzleId && x.user_id === userId);
+    if (!rec) { rec = { puzzle_id: puzzleId, user_id: userId, moves, is_solved: true }; arr.push(rec); }
+    else { rec.moves = Math.min(rec.moves, moves); rec.is_solved = true; }
+    lsSet(K.LIGHTUP_ATTEMPTS, arr);
+    return rec;
+  }
+  const { data: existing } = await supabaseClient.from('lightup_attempts')
+    .select('id, moves').eq('puzzle_id', puzzleId).eq('user_id', userId).maybeSingle();
+  if (existing) {
+    const patch = { is_solved: true, solved_at: new Date().toISOString() };
+    if (existing.moves == null || moves < existing.moves) patch.moves = moves;
+    const { data } = await supabaseClient.from('lightup_attempts').update(patch).eq('id', existing.id).select().single();
+    return data;
+  }
+  const { data } = await supabaseClient.from('lightup_attempts').insert({
+    puzzle_id: puzzleId, user_id: userId, moves, is_solved: true, solved_at: new Date().toISOString(),
+  }).select().single();
+  return data;
+}
+
+/** 我的点灯通关记录 */
+async function fetchMyLightup(userId) {
+  if (!userId) return {};
+  if (IS_DEMO_MODE) {
+    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
+    const map = {}; arr.filter(a => a.user_id === userId).forEach(a => map[a.puzzle_id] = a); return map;
+  }
+  const { data } = await supabaseClient.from('lightup_attempts').select('*').eq('user_id', userId);
+  const map = {}; (data || []).forEach(a => map[a.puzzle_id] = a); return map;
+}
+
+/* ---------- 管理员专用 ---------- */
+/** 所有用户资料 */
+async function fetchAllProfiles() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const profiles = lsGet(K.PROFILES, {});
+    const me = lsGet(K.USER, null);
+    const list = Object.values(profiles);
+    if (!list.length && me) list.push({ id: me.id, username: me.name, role: 'admin', is_banned: false });
+    return list;
+  }
+  const { data, error } = await supabaseClient.from('profiles').select('id, username, role, is_banned, created_at').order('created_at');
+  if (error) throw error;
+  return data || [];
+}
+
+/** 封禁/解封用户 */
+async function setBan(userId, banned) {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const profiles = lsGet(K.PROFILES, {});
+    profiles[userId] = profiles[userId] || { id: userId, role: 'member' };
+    profiles[userId].is_banned = banned;
+    lsSet(K.PROFILES, profiles); return;
+  }
+  const { error } = await supabaseClient.from('profiles').update({ is_banned: banned }).eq('id', userId);
+  if (error) throw error;
+}
+
+/** 删除用户（真实模式：管理员调用数据库函数删除 auth 用户） */
+async function deleteUser(userId) {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const profiles = lsGet(K.PROFILES, {}); delete profiles[userId]; lsSet(K.PROFILES, profiles); return;
+  }
+  const { error } = await supabaseClient.rpc('admin_delete_user', { p_user_id: userId });
+  if (error) throw error;
+}
+
+/** 审核内容：approve / reject */
+async function moderateContent(table, id, status) {
+  if (IS_DEMO_MODE) {
+    const keyMap = { puzzles: K.PUZZLES, challenges: K.CHALLENGES, lightup_puzzles: K.LIGHTUP };
+    const key = keyMap[table];
+    if (!key) return;
+    const arr = lsGet(key, []);
+    const item = arr.find(x => x.id === id);
+    if (item) { item.status = status; lsSet(key, arr); }
+    return;
+  }
+  const { error } = await supabaseClient.from(table).update({ status }).eq('id', id);
+  if (error) throw error;
+}
+
+/** 管理员删除任意内容 */
+async function adminDeleteContent(table, id) {
+  if (IS_DEMO_MODE) {
+    const keyMap = { puzzles: K.PUZZLES, challenges: K.CHALLENGES, lightup_puzzles: K.LIGHTUP };
+    const key = keyMap[table];
+    if (key) lsSet(key, lsGet(key, []).filter(x => x.id !== id));
+    return;
+  }
+  const { error } = await supabaseClient.from(table).delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** 管理员获取所有内容（含未审核） */
+async function adminFetchContent(table) {
+  const keyMap = { puzzles: K.PUZZLES, challenges: K.CHALLENGES, lightup_puzzles: K.LIGHTUP };
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    return lsGet(keyMap[table], []).slice();
+  }
+  const { data, error } = await supabaseClient.from(table)
+    .select('*').order('created_at', { ascending: false });
   if (error) throw error;
   return data || [];
 }

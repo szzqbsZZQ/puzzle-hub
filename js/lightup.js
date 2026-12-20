@@ -1,0 +1,139 @@
+/* ============================================================
+ * 点灯游戏（Akari）界面逻辑
+ * 依赖：akari.js（引擎）、store.js（数据）、common.js（公共）
+ * ============================================================ */
+
+let lightupList = [];
+let currentLightup = null;   // 当前关卡
+let luGrid = [];             // 归一化棋盘
+let luBulbs = new Set();     // 玩家放的灯泡 "r,c"
+let luMarks = new Set();     // 玩家标记（叉）"r,c"
+let luMoves = 0;             // 步数
+
+/** 加载点灯关卡列表 */
+async function loadLightupList() {
+  const box = $('lightupList');
+  try {
+    lightupList = await fetchLightupPuzzles();
+    if (!lightupList.length) {
+      box.innerHTML = `<div class="empty-state">还没有点灯关卡</div>`;
+      return;
+    }
+    const my = await fetchMyLightup(currentUser ? currentUser.id : null);
+    box.innerHTML = lightupList.map(l => {
+      const done = my[l.id];
+      return `<div class="lu-level ${done ? 'lu-done' : ''}" data-id="${l.id}">
+        <div class="lu-level-info">
+          <strong>${escapeHtml(l.title)}</strong>
+          <div class="lu-level-meta">
+            ${difficultyBadge(l.difficulty)}
+            <span class="item-badge diff-easy">${l.size}×${l.size}</span>
+            <span class="item-badge diff-medium">+${l.points} 分</span>
+          </div>
+        </div>
+        <div>${done ? `<span class="solved-tag">✓ ${done.moves}步</span>` : '<span class="idea-count">未通关</span>'}</div>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('.lu-level').forEach(el => {
+      el.onclick = () => selectLightup(el.getAttribute('data-id'));
+    });
+  } catch (e) {
+    box.innerHTML = `<div class="empty-state">加载失败：${escapeHtml(e.message || e)}</div>`;
+  }
+}
+
+/** 选择关卡，渲染棋盘 */
+function selectLightup(id) {
+  const lv = lightupList.find(x => x.id === id);
+  if (!lv) return;
+  currentLightup = lv;
+  luGrid = normalizeGrid(lv.grid);
+  luBulbs = new Set();
+  luMarks = new Set();
+  luMoves = 0;
+  document.querySelectorAll('.lu-level').forEach(el => el.classList.toggle('selected', el.getAttribute('data-id') === id));
+  drawBoard();
+}
+
+/** 绘制棋盘 */
+function drawBoard() {
+  const box = $('lightupBoard');
+  const n = luGrid.length;
+  const lit = computeLit(luGrid, luBulbs);
+  let html = `<div class="lu-board" style="grid-template-columns:repeat(${n}, 1fr)">`;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const cell = luGrid[r][c];
+      const key = r + ',' + c;
+      const isBulb = luBulbs.has(key);
+      const isMark = luMarks.has(key);
+      if (cell.type === 'white') {
+        const litClass = lit.has(key) ? 'lu-lit' : '';
+        const content = isBulb ? '💡' : (isMark ? '✕' : '');
+        html += `<button class="lu-cell lu-white ${litClass}" data-r="${r}" data-c="${c}">${content}</button>`;
+      } else if (cell.type === 'number') {
+        html += `<div class="lu-cell lu-number">${cell.value}</div>`;
+      } else {
+        html += `<div class="lu-cell lu-black"></div>`;
+      }
+    }
+  }
+  html += `</div>`;
+  html += `<div class="lu-toolbar">
+    <span class="idea-count">步数：<strong id="luMoveCount">${luMoves}</strong></span>
+    <button class="btn btn-ghost btn-sm" id="luResetBtn">↺ 重置</button>
+    <button class="btn btn-primary btn-sm" id="luCheckBtn">✓ 检查答案</button>
+  </div>`;
+  html += `<p class="lu-hint">点白格放灯泡 💡，再点变叉 ✕，再点清空。目标：照亮所有白格，数字黑格周围灯泡数=数字，灯泡之间不能互相照到。</p>`;
+  box.innerHTML = html;
+  $('lightupMoves').textContent = '';
+  $('lightupResult').innerHTML = '';
+
+  box.querySelectorAll('.lu-white').forEach(btn => {
+    btn.onclick = () => onCellClick(Number(btn.getAttribute('data-r')), Number(btn.getAttribute('data-c')));
+  });
+  $('luResetBtn').onclick = () => { luBulbs.clear(); luMarks.clear(); luMoves = 0; drawBoard(); };
+  $('luCheckBtn').onclick = checkLightup;
+}
+
+/** 点击白格：空 → 灯泡 → 叉 → 空 */
+function onCellClick(r, c) {
+  const key = r + ',' + c;
+  if (luBulbs.has(key)) {
+    luBulbs.delete(key); luMarks.add(key);
+  } else if (luMarks.has(key)) {
+    luMarks.delete(key);
+  } else {
+    luBulbs.add(key);
+  }
+  luMoves++;
+  drawBoard();
+}
+
+/** 检查答案 */
+async function checkLightup() {
+  const result = validateSolution(luGrid, luBulbs);
+  const box = $('lightupResult');
+  if (!result.solved) {
+    box.innerHTML = `<div class="result-box result-no">❌ ${escapeHtml(result.reasons[0] || '还没完成')}</div>`;
+    return;
+  }
+  // 通关
+  box.innerHTML = `<div class="result-box result-ok">🎉 点亮成功！用了 ${luMoves} 步</div>`;
+  if (currentUser && currentLightup) {
+    try {
+      await recordLightupSolve(currentLightup.id, currentUser.id, luMoves);
+      showToast('通关记录已保存，+' + currentLightup.points + ' 分可计入排行榜');
+      loadLightupList();
+    } catch (e) {
+      showToast('记录保存失败：' + (e.message || e));
+    }
+  } else {
+    box.innerHTML += `<p class="auth-hint" style="text-align:center">登录后通关可计入排行榜</p>`;
+  }
+}
+
+/** 初始化点灯模块（由 challenges.js 调用） */
+function initLightup() {
+  loadLightupList();
+}

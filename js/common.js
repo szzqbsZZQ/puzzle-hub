@@ -1,9 +1,13 @@
 /* ============================================================
- * 公共逻辑：认证状态、导航、toast、演示提示
+ * 公共逻辑：认证状态、导航、toast、演示提示、用户菜单
  * 所有页面共用
  * ============================================================ */
 
 const $ = (id) => document.getElementById(id);
+
+// 全局共享：当前用户与角色（各页面可读）
+let currentUser = null;
+let currentProfile = null;
 
 function showToast(msg) {
   const toast = $('toast');
@@ -32,28 +36,105 @@ function timeAgo(iso) {
   return new Date(iso).toLocaleDateString('zh-CN');
 }
 
-/** 渲染顶部登录状态（各页面调用） */
+/** 打开改名弹窗（自己或管理员改他人） */
+function openRenameModal(targetUserId, targetName, onDone) {
+  let mask = $('renameModal');
+  if (!mask) {
+    mask = document.createElement('div');
+    mask.id = 'renameModal';
+    mask.className = 'modal-mask hidden';
+    mask.innerHTML = `<div class="modal">
+      <button class="modal-close" id="renameClose">×</button>
+      <h3>✏️ 修改昵称</h3>
+      <div class="form-row"><label>新昵称</label><input id="renameInput" maxlength="20" placeholder="输入新昵称"></div>
+      <div id="renameResult"></div>
+      <div class="form-foot" style="margin-top:18px">
+        <button class="btn btn-ghost" id="renameCancel">取消</button>
+        <button class="btn btn-primary" id="renameSave">保存</button>
+      </div>
+    </div>`;
+    document.body.appendChild(mask);
+  }
+  $('renameInput').value = targetName || '';
+  $('renameResult').innerHTML = '';
+  mask.classList.remove('hidden');
+  $('renameClose').onclick = $('renameCancel').onclick = () => mask.classList.add('hidden');
+  mask.onclick = (e) => { if (e.target === mask) mask.classList.add('hidden'); };
+  $('renameSave').onclick = async () => {
+    const val = $('renameInput').value.trim();
+    const btn = $('renameSave'); btn.disabled = true;
+    try {
+      await updateUsername(targetUserId, val);
+      mask.classList.add('hidden');
+      showToast('昵称已更新');
+      if (onDone) onDone(val);
+      else location.reload();
+    } catch (e) {
+      $('renameResult').innerHTML = `<div class="result-box result-no">${escapeHtml(e.message || e)}</div>`;
+    } finally { btn.disabled = false; }
+  };
+}
+
+/** 渲染顶部登录状态 + 用户菜单 */
 async function renderAuthUI() {
-  const user = await getSession();
-  const loggedIn = !!user;
+  currentUser = await getSession();
+  currentProfile = currentUser ? await getMyProfile() : null;
+  const loggedIn = !!currentUser;
   const set = (id, show) => { const el = $(id); if (el) el.classList.toggle('hidden', !show); };
   set('loginLink', !loggedIn);
   set('registerLink', !loggedIn);
-  set('logoutBtn', loggedIn);
+  set('logoutBtn', false); // 用菜单里的退出，隐藏旧的
   set('userChip', loggedIn);
   if (loggedIn) {
     const chip = $('userChip');
-    if (chip) chip.textContent = '👋 ' + userName(user);
+    if (chip) {
+      chip.textContent = '👋 ' + (currentProfile && currentProfile.username ? currentProfile.username : userName(currentUser)) + (currentProfile && currentProfile.role === 'admin' ? ' 👑' : '');
+      chip.classList.add('user-menu-trigger');
+      chip.onclick = (e) => { e.stopPropagation(); toggleUserMenu(); };
+    }
   }
-  const logoutBtn = $('logoutBtn');
-  if (logoutBtn) {
-    logoutBtn.onclick = async () => {
-      await signOut();
-      showToast('已退出登录');
-      setTimeout(() => location.reload(), 400);
-    };
+  buildUserMenu(loggedIn);
+  return currentUser;
+}
+
+function buildUserMenu(loggedIn) {
+  let menu = $('userMenu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'userMenu';
+    menu.className = 'user-menu hidden';
+    document.body.appendChild(menu);
   }
-  return user;
+  if (!loggedIn) { menu.classList.add('hidden'); return; }
+  const adminLinks = (currentProfile && currentProfile.role === 'admin')
+    ? `<a href="admin.html" class="user-menu-item">🛡️ 管理后台</a>` : '';
+  menu.innerHTML = `
+    <div class="user-menu-head">${escapeHtml((currentProfile && currentProfile.username) || userName(currentUser))}</div>
+    <button class="user-menu-item" id="menuRename">✏️ 修改昵称</button>
+    ${adminLinks}
+    <button class="user-menu-item" id="menuLogout">🚪 退出登录</button>
+  `;
+  $('menuRename').onclick = () => {
+    menu.classList.add('hidden');
+    openRenameModal(currentUser.id, (currentProfile && currentProfile.username) || userName(currentUser));
+  };
+  $('menuLogout').onclick = async () => {
+    await signOut(); showToast('已退出登录'); setTimeout(() => location.reload(), 400);
+  };
+}
+
+function toggleUserMenu() {
+  const menu = $('userMenu');
+  if (!menu) return;
+  menu.classList.toggle('hidden');
+  if (!menu.classList.contains('hidden')) {
+    const chip = $('userChip');
+    if (chip) {
+      const r = chip.getBoundingClientRect();
+      menu.style.top = (r.bottom + 8) + 'px';
+      menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+    }
+  }
 }
 
 /** 初始化演示提示条 */
@@ -66,4 +147,10 @@ function initDemoBanner() {
 async function initCommon() {
   initDemoBanner();
   await renderAuthUI();
+  document.addEventListener('click', (e) => {
+    const menu = $('userMenu');
+    if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && e.target.id !== 'userChip') {
+      menu.classList.add('hidden');
+    }
+  });
 }

@@ -34,6 +34,7 @@
       <div><h1>🧠 脑力题目</h1><p>答对得分，冲上排行榜</p></div>
       <div class="auth-tabs" style="margin:0">
         <button id="tabChallenges" class="auth-tab active">题目</button>
+        <button id="tabLightup" class="auth-tab">💡 点灯游戏</button>
         <button id="tabRank" class="auth-tab">排行榜 🏆</button>
       </div>
     </div>
@@ -50,6 +51,21 @@
         </div>
       </div>
       <div id="challengesList" class="grid-2"></div>
+    </section>
+
+    <!-- 点灯游戏视图 -->
+    <section id="viewLightup" class="hidden">
+      <div class="lightup-layout">
+        <div class="panel">
+          <div class="panel-title">💡 选择关卡</div>
+          <div id="lightupList"><div class="loading">加载中…</div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">🎮 游戏棋盘 <span id="lightupMoves" class="idea-count" style="margin-left:auto"></span></div>
+          <div id="lightupBoard"><div class="loading">先选择一个关卡</div></div>
+          <div id="lightupResult"></div>
+        </div>
+      </div>
     </section>
 
     <!-- 排行榜视图 -->
@@ -77,6 +93,8 @@
   <script src="js/config.js"></script>
   <script src="js/store.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/akari.js"></script>
+  <script src="js/lightup.js"></script>
   <script src="js/challenges.js"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
  * 题目列表 / 答题判分 / 排行榜
  * ============================================================ */
 
-let currentUser = null;
+// currentUser / currentProfile 由 common.js 全局提供
 let allChallenges = [];
 let myAttempts = {};
 let currentChallenge = null;
@@ -186,17 +186,21 @@ async function renderRank() {
 
 /** Tab 切换 */
 function initTabs() {
-  const tC = $('tabChallenges'), tR = $('tabRank');
-  const vC = $('viewChallenges'), vR = $('viewRank');
-  tC.onclick = () => {
-    tC.classList.add('active'); tR.classList.remove('active');
-    vC.classList.remove('hidden'); vR.classList.add('hidden');
+  const tabs = {
+    c: { btn: $('tabChallenges'), view: $('viewChallenges') },
+    l: { btn: $('tabLightup'), view: $('viewLightup') },
+    r: { btn: $('tabRank'), view: $('viewRank') },
   };
-  tR.onclick = () => {
-    tR.classList.add('active'); tC.classList.remove('active');
-    vR.classList.remove('hidden'); vC.classList.add('hidden');
-    renderRank();
+  const activate = (key) => {
+    Object.values(tabs).forEach(t => { t.btn.classList.remove('active'); t.view.classList.add('hidden'); });
+    tabs[key].btn.classList.add('active');
+    tabs[key].view.classList.remove('hidden');
+    if (key === 'r') renderRank();
+    if (key === 'l') initLightup();
   };
+  tabs.c.btn.onclick = () => activate('c');
+  tabs.l.btn.onclick = () => activate('l');
+  tabs.r.btn.onclick = () => activate('r');
 }
 
 (async function init() {

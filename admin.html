@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>管理后台 · 谜题乐园</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>谜题乐园</span></a>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-link">首页</a>
+        <a href="puzzles.html" class="nav-link">解谜</a>
+        <a href="challenges.html" class="nav-link">脑力题目</a>
+        <a href="teams.html" class="nav-link">团队</a>
+      </nav>
+      <nav class="nav-actions">
+        <span id="userChip" class="user-chip hidden"></span>
+        <a id="loginLink" href="login.html" class="btn btn-ghost">登录</a>
+        <a id="registerLink" href="login.html?mode=register" class="btn btn-primary">免费注册</a>
+        <button id="logoutBtn" class="btn btn-ghost hidden">退出</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div><h1>🛡️ 管理后台</h1><p>审核内容、管理用户与帖子</p></div>
+    </div>
+
+    <div id="adminDenied" class="coming-soon hidden">
+      <div class="big-icon">🚫</div>
+      <h2>无访问权限</h2>
+      <p>只有管理员可以进入后台。<br>第一个注册的账号自动成为管理员。</p>
+      <p style="margin-top:24px"><a href="index.html" class="btn btn-primary">返回首页</a></p>
+    </div>
+
+    <div id="adminPanel" class="hidden">
+      <div class="auth-tabs" style="margin-bottom:24px">
+        <button class="auth-tab active" data-tab="review">内容审核</button>
+        <button class="auth-tab" data-tab="content">内容管理</button>
+        <button class="auth-tab" data-tab="users">用户管理</button>
+      </div>
+
+      <!-- 内容审核 -->
+      <section id="adminReview" class="admin-section">
+        <div class="panel">
+          <div class="panel-title">⏳ 待审核内容 <span id="pendingCount" class="idea-count" style="margin-left:auto"></span></div>
+          <div id="reviewList"><div class="loading">加载中…</div></div>
+        </div>
+      </section>
+
+      <!-- 内容管理 -->
+      <section id="adminContent" class="admin-section hidden">
+        <div class="panel">
+          <div class="panel-title">🗑️ 所有内容（可删除）</div>
+          <div class="auth-tabs" style="margin-bottom:14px">
+            <button class="auth-tab active" data-ctype="puzzles">谜题</button>
+            <button class="auth-tab" data-ctype="challenges">脑力题目</button>
+            <button class="auth-tab" data-ctype="lightup_puzzles">点灯关卡</button>
+          </div>
+          <div id="contentList"><div class="loading">加载中…</div></div>
+        </div>
+      </section>
+
+      <!-- 用户管理 -->
+      <section id="adminUsers" class="admin-section hidden">
+        <div class="panel">
+          <div class="panel-title">👥 用户列表 <span id="userCount" class="idea-count" style="margin-left:auto"></span></div>
+          <div id="userList"><div class="loading">加载中…</div></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer"><p>谜题乐园 · 管理后台</p></footer>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Supabase SDK（本地版）必须先于 config.js -->
+  <script src="js/vendor/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
