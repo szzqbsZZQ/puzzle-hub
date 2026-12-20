@@ -35,7 +35,15 @@ function seedDemo() {
     ]);
   }
   if (!localStorage.getItem(K.SOLVES)) lsSet(K.SOLVES, []);
-  if (!localStorage.getItem(K.CHALLENGES)) lsSet(K.CHALLENGES, []);
+  if (!localStorage.getItem(K.CHALLENGES)) {
+    lsSet(K.CHALLENGES, [
+      { id: 'c1', title: '经典逻辑题', description: '考验你的推理', content: '有三个开关对应隔壁房间三盏灯，你只能进房间一次。如何确定每个开关对应哪盏灯？', options: ['先开一个灯等几分钟再关，开另一个，进房间摸灯泡温度', '随便开两个', '开一个就进房间'], answer: '先开一个灯等几分钟再关，开另一个，进房间摸灯泡温度', difficulty: 'medium', points: 20, category: '逻辑', created_by: 'demo-admin' },
+      { id: 'c2', title: '数列挑战', description: '找出规律', content: '2, 6, 12, 20, 30, ?  下一个数字是？', options: ['40', '42', '36', '44'], answer: '42', difficulty: 'easy', points: 10, category: '数学', created_by: 'demo-admin' },
+      { id: 'c3', title: '烧脑悖论', description: '一句话的长度', content: '「这句话是假的。」这句话是真的还是假的？', options: ['真', '假', '既真又假', '无法判定'], answer: '无法判定', difficulty: 'hard', points: 30, category: '逻辑', created_by: 'demo-admin' },
+      { id: 'c4', title: '概率直觉', description: '别凭感觉', content: '抛硬币连续 5 次正面，第 6 次出现反面的概率是？', options: ['大于 50%', '小于 50%', '正好 50%'], answer: '正好 50%', difficulty: 'easy', points: 10, category: '数学', created_by: 'demo-admin' },
+      { id: 'c5', title: '字母推理', description: '找出下一个', content: 'A, C, F, J, O, ?  下一个字母是？', options: ['U', 'T', 'V', 'S'], answer: 'U', difficulty: 'medium', points: 20, category: '语言', created_by: 'demo-admin' },
+    ]);
+  }
   if (!localStorage.getItem(K.ATTEMPTS)) lsSet(K.ATTEMPTS, []);
   if (!localStorage.getItem(K.TEAMS)) lsSet(K.TEAMS, []);
   if (!localStorage.getItem(K.MEMBERS)) lsSet(K.MEMBERS, []);
@@ -203,4 +211,110 @@ async function fetchMySolves(userId) {
   }
   const { data } = await supabaseClient.from('puzzle_solves').select('*').eq('user_id', userId);
   const map = {}; (data || []).forEach(s => map[s.puzzle_id] = s); return map;
+}
+
+/* ============================================================
+ * 脑力题目模块
+ * ============================================================ */
+/** 题目列表（不含答案，防偷看） */
+async function fetchChallenges() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    return lsGet(K.CHALLENGES, []).slice();
+  }
+  const { data, error } = await supabaseClient
+    .from('challenges')
+    .select('id, title, description, content, options, difficulty, points, category, created_at')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+/** 校验题目答案（真实模式调用数据库函数，前端拿不到 answer） */
+async function checkChallengeAnswer(challengeId, answer) {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const c = lsGet(K.CHALLENGES, []).find(x => x.id === challengeId);
+    if (!c) return false;
+    return String(c.answer).trim().toLowerCase() === String(answer).trim().toLowerCase();
+  }
+  const { data, error } = await supabaseClient.rpc('check_challenge_answer', { p_id: challengeId, p_answer: answer });
+  if (error) throw error;
+  return data === true;
+}
+
+/** 提交一次答题记录，返回本次得分 */
+async function submitAttempt(challengeId, userId, userAnswer, isCorrect, points) {
+  const earned = isCorrect ? points : 0;
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const attempts = lsGet(K.ATTEMPTS, []);
+    attempts.push({ id: 'a' + Date.now(), challenge_id: challengeId, user_id: userId, user_answer: userAnswer, is_correct: isCorrect, points_earned: earned, created_at: new Date().toISOString() });
+    lsSet(K.ATTEMPTS, attempts);
+    // 演示模式维护一个本地排行榜用户档案
+    const demoNames = lsGet('ph_demo_names', {});
+    demoNames[userId] = demoNames[userId] || userName({ id: userId });
+    lsSet('ph_demo_names', demoNames);
+    return earned;
+  }
+  const { error } = await supabaseClient.from('challenge_attempts').insert({
+    challenge_id: challengeId, user_id: userId, user_answer: userAnswer,
+    is_correct: isCorrect, points_earned: earned,
+  });
+  if (error) throw error;
+  return earned;
+}
+
+/** 我答过的题目状态（是否答对、得过分） */
+async function fetchMyAttempts(userId) {
+  if (!userId) return {};
+  if (IS_DEMO_MODE) {
+    const attempts = lsGet(K.ATTEMPTS, []);
+    const map = {};
+    attempts.filter(a => a.user_id === userId).forEach(a => {
+      const cur = map[a.challenge_id] || { solved: false, earned: 0, attempts: 0 };
+      cur.attempts += 1;
+      if (a.is_correct) { cur.solved = true; cur.earned = Math.max(cur.earned, a.points_earned); }
+      map[a.challenge_id] = cur;
+    });
+    return map;
+  }
+  const { data } = await supabaseClient.from('challenge_attempts').select('*').eq('user_id', userId);
+  const map = {};
+  (data || []).forEach(a => {
+    const cur = map[a.challenge_id] || { solved: false, earned: 0, attempts: 0 };
+    cur.attempts += 1;
+    if (a.is_correct) { cur.solved = true; cur.earned = Math.max(cur.earned, a.points_earned); }
+    map[a.challenge_id] = cur;
+  });
+  return map;
+}
+
+/** 排行榜 */
+async function fetchLeaderboard() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const attempts = lsGet(K.ATTEMPTS, []);
+    const names = lsGet('ph_demo_names', {});
+    const me = lsGet(K.USER, null);
+    const map = {};
+    // 种子排行榜（让演示模式也有内容）
+    const seeds = [
+      { user_id: 'seed-1', username: '脑力王者', total_points: 120, solved_count: 6 },
+      { user_id: 'seed-2', username: '逻辑小天才', total_points: 90, solved_count: 5 },
+      { user_id: 'seed-3', username: '阿基米德', total_points: 60, solved_count: 4 },
+    ];
+    seeds.forEach(s => map[s.user_id] = { ...s });
+    attempts.forEach(a => {
+      const row = map[a.user_id] || { user_id: a.user_id, username: names[a.user_id] || (a.user_id === (me && me.id) ? userName(me) : '玩家'), total_points: 0, solved_count: 0 };
+      row.total_points += a.points_earned || 0;
+      if (a.is_correct) row.solved_count += 1;
+      row.username = names[a.user_id] || row.username;
+      map[a.user_id] = row;
+    });
+    return Object.values(map).sort((a, b) => b.total_points - a.total_points || b.solved_count - a.solved_count);
+  }
+  const { data, error } = await supabaseClient.from('leaderboard').select('*').limit(50);
+  if (error) throw error;
+  return data || [];
 }

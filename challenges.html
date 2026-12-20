@@ -29,31 +29,51 @@
     <span class="demo-dot"></span><span>当前为 <strong>演示模式</strong>，配置 Supabase 后启用真实数据。</span>
   </div>
 
-  <main class="container container-narrow">
+  <main class="container">
     <div class="page-head">
       <div><h1>🧠 脑力题目</h1><p>答对得分，冲上排行榜</p></div>
+      <div class="auth-tabs" style="margin:0">
+        <button id="tabChallenges" class="auth-tab active">题目</button>
+        <button id="tabRank" class="auth-tab">排行榜 🏆</button>
+      </div>
     </div>
-    <div class="coming-soon">
-      <div class="big-icon">🧠</div>
-      <h2>这个模块正在筹建中</h2>
-      <p>数据库里已经准备好题目表、答题记录和排行榜，前端界面会在解谜模块完成后接着做。</p>
-      <ul class="plan-list">
-        <li class="done">数据库表设计（challenges / challenge_attempts / 排行榜视图）</li>
-        <li>预置一批脑力题目</li>
-        <li>在线作答 + 即时判分界面</li>
-        <li>排行榜页面</li>
-      </ul>
-      <p style="margin-top:24px"><a href="puzzles.html" class="btn btn-primary">先去玩解谜模块 →</a></p>
-    </div>
+
+    <div id="myStatus" class="status-strip hidden"></div>
+
+    <!-- 题目列表视图 -->
+    <section id="viewChallenges">
+      <div class="section-head">
+        <h2>挑战题目</h2>
+        <span id="challengeCount" class="idea-count">加载中…</span>
+      </div>
+      <div id="challengesList" class="grid-2"></div>
+    </section>
+
+    <!-- 排行榜视图 -->
+    <section id="viewRank" class="hidden">
+      <div class="panel">
+        <div class="panel-title">🏆 积分排行榜</div>
+        <div id="rankBox"><div class="loading">加载中…</div></div>
+      </div>
+    </section>
   </main>
 
   <footer class="footer"><p>谜题乐园 · 一个学习中的全栈项目</p></footer>
   <div id="toast" class="toast hidden"></div>
+
+  <!-- 答题弹窗 -->
+  <div id="solveModal" class="modal-mask hidden">
+    <div class="modal">
+      <button class="modal-close" id="closeModalBtn">×</button>
+      <div id="solveContent" class="modal-content"></div>
+    </div>
+  </div>
 
   <!-- Supabase SDK（本地版，避免 CDN 加载失败）必须先于 config.js -->
   <script src="js/vendor/supabase.js"></script>
   <script src="js/config.js"></script>
   <script src="js/store.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/challenges.js"></script>
 </body>
 </html>
