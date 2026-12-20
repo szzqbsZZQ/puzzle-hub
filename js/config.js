@@ -12,7 +12,7 @@
  * 未配置时自动进入演示模式（数据存本地浏览器，功能可完整体验）。
  * ============================================================ */
 const SUPABASE_CONFIG = {
-  url: 'https://gutofxkdilkirzfeum.supabase.co',
+  url: 'https://gutofkxddlkilrzfeeum.supabase.co',
   anonKey: 'sb_publishable_48mo0By3R7tCBHEZG6e32A_yyS-R81V',
   // 谜题配图存储桶名称（需在 Supabase → Storage 创建并设为 public）
   bucket: 'puzzle-images',
