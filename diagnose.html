@@ -5,16 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>连接诊断 · 谜题乐园</title>
 <style>
-  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:720px;margin:40px auto;padding:0 20px;background:#0f1115;color:#e5e7eb;line-height:1.7}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:760px;margin:30px auto;padding:0 18px;background:#0f1115;color:#e5e7eb;line-height:1.7}
   h2{color:#a78bfa}
-  #out{background:#1a1d24;padding:20px;border-radius:12px;font-family:ui-monospace,monospace;font-size:14px;word-break:break-all}
-  .ok{color:#4ade80}.fail{color:#f87171}.warn{color:#fbbf24}
+  #out{background:#1a1d24;padding:18px;border-radius:12px;font-family:ui-monospace,monospace;font-size:13.5px;word-break:break-all;line-height:1.9}
+  .ok{color:#4ade80}.fail{color:#f87171}.warn{color:#fbbf24}.dim{color:#9ca3af}
+  .sec{margin-top:6px;color:#60a5fa;font-weight:bold}
+  a{color:#60a5fa}
 </style>
 </head>
 <body>
-<h2>🔍 Supabase 连接诊断</h2>
-<p>这个页面会自动测试你的浏览器到 Supabase 的连接。请把下面的结果截图发给我。</p>
-<div id="out">检测中，请稍候…</div>
+<h2>🔍 Supabase 连接诊断（增强版）</h2>
+<p>自动测试你的浏览器到各站点的连通性，请稍候约 15 秒，然后把结果截图发我。</p>
+<div id="out">检测中…</div>
 
 <script src="js/vendor/supabase.js"></script>
 <script src="js/config.js"></script>
@@ -27,35 +29,56 @@
     out.innerHTML = html;
   };
 
+  // no-cors 探测：只要服务器有响应就 resolve，真正网络不通才 reject
+  function probe(name, url){
+    return new Promise(resolve => {
+      const t0 = Date.now();
+      const timer = setTimeout(() => resolve([name,'超时（8秒）','fail']), 8000);
+      fetch(url, {mode:'no-cors', cache:'no-store'})
+        .then(() => { clearTimeout(timer); resolve([name,'通（' + (Date.now()-t0) + 'ms）','ok']); })
+        .catch(e => { clearTimeout(timer); resolve([name,'不通 - ' + (e.message||e),'fail']); });
+    });
+  }
+
+  log('', '【基础检查】', 'sec');
   log('1. SDK 加载：', (typeof window.supabase !== 'undefined' && window.supabase.createClient) ? '成功' : '失败', 'ok');
   log('2. 运行模式：', IS_DEMO_MODE ? '演示模式' : '真实数据库模式', IS_DEMO_MODE ? 'warn' : 'ok');
   log('3. 客户端初始化：', supabaseClient ? '成功' : '失败', supabaseClient ? 'ok' : 'fail');
-  log('4. 项目地址：', SUPABASE_CONFIG.url, '');
+  log('4. 项目地址：', SUPABASE_CONFIG.url, 'dim');
 
-  // 测试 REST API 连通性
-  const t0 = Date.now();
-  fetch(SUPABASE_CONFIG.url + '/rest/v1/puzzles?select=id&limit=1', {
-    headers: { 'apikey': SUPABASE_CONFIG.anonKey }
-  }).then(async res => {
-    const txt = await res.text();
-    log('5. 数据库连接：', 'HTTP ' + res.status + '（' + (Date.now()-t0) + 'ms）', res.ok ? 'ok' : 'fail');
-    log('   返回内容：', txt.substring(0, 120), '');
-  }).catch(e => {
-    log('5. 数据库连接：', '失败 - ' + (e.message || e), 'fail');
-    log('   提示：', '这是网络问题，浏览器无法连到 Supabase', 'warn');
-  });
+  log('', '', '');
+  log('', '【网络连通性对比测试】', 'sec');
+  log('', '（测试能否连到各站点，"通"表示网络可达）', 'dim');
 
-  // 测试 Auth 服务
-  setTimeout(async () => {
+  Promise.all([
+    probe('5. 你的项目 Supabase：', SUPABASE_CONFIG.url + '/rest/v1/'),
+    probe('6. Supabase 主域名：', 'https://supabase.co'),
+    probe('7. GitHub（对照）：', 'https://github.com'),
+    probe('8. 百度（对照）：', 'https://www.baidu.com')
+  ]).then(results => {
+    results.forEach(r => log(r[0], r[1], r[2]));
+
+    log('', '', '');
+    log('', '【登录服务真实探测】', 'sec');
+    // 用假账号尝试真实登录，看返回业务错误还是网络错误
     const t1 = Date.now();
-    try {
-      const { data, error } = await supabaseClient.auth.getSession();
-      log('6. 登录服务：', error ? '错误 - ' + error.message : '连接成功（' + (Date.now()-t1) + 'ms）', error ? 'fail' : 'ok');
-    } catch (e) {
-      log('6. 登录服务：', '失败 - ' + (e.message || e), 'fail');
-    }
-    log('', '—— 诊断完成，请截图发我 ——', 'warn');
-  }, 300);
+    supabaseClient.auth.signInWithPassword({email:'__probe__@test.com', password:'probe123456'})
+      .then(({data, error}) => {
+        if (error && error.message && !/load|fetch|network|failed/i.test(error.message)) {
+          log('9. Auth 网络探测：', '网络通（返回业务错误，' + (Date.now()-t1) + 'ms）', 'ok');
+          log('   说明：', '能连到 Supabase，注册应该可用', 'ok');
+        } else if (error) {
+          log('9. Auth 网络探测：', '网络不通 - ' + error.message, 'fail');
+        } else {
+          log('9. Auth 网络探测：', '网络通（' + (Date.now()-t1) + 'ms）', 'ok');
+        }
+        log('', '—— 诊断完成，请截图发我 ——', 'warn');
+      })
+      .catch(e => {
+        log('9. Auth 网络探测：', '网络不通 - ' + (e.message || e), 'fail');
+        log('', '—— 诊断完成，请截图发我 ——', 'warn');
+      });
+  });
 })();
 </script>
 </body>
