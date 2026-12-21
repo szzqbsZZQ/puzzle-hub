@@ -4,6 +4,7 @@
  * ============================================================ */
 
 let lightupList = [];
+let luMyProgress = {};       // 我的通关记录 { puzzleId: {moves,...} }
 let currentLightup = null;   // 当前关卡
 let luGrid = [];             // 归一化棋盘
 let luBulbs = new Set();     // 玩家放的灯泡 "r,c"
@@ -22,6 +23,7 @@ async function loadLightupList() {
       return;
     }
     const my = await fetchMyLightup(currentUser ? currentUser.id : null);
+    luMyProgress = my || {};
     box.innerHTML = lightupList.map(l => {
       const done = my[l.id];
       const num = l.number || '—';
@@ -62,6 +64,22 @@ function jumpToLightup() {
   const board = $('lightupBoard');
   if (board && board.scrollIntoView) board.scrollIntoView({ behavior: 'smooth', block: 'center' });
   showToast('已跳转到关卡 ' + num);
+}
+
+/** 随机换一题：优先未通关关卡，全通关则从全部随机 */
+function randomLightup() {
+  if (!lightupList.length) { showToast('还没有可玩的关卡'); return; }
+  // 避免抽到当前这一关
+  const others = lightupList.filter(l => l.id !== (currentLightup && currentLightup.id));
+  const pool = others.length ? others : lightupList;
+  // 优先未通关
+  const unsolved = pool.filter(l => !luMyProgress[l.id]);
+  const target = (unsolved.length ? unsolved : pool)[Math.floor(Math.random() * (unsolved.length ? unsolved.length : pool.length))];
+  if (!target) return;
+  selectLightup(target.id);
+  const board = $('lightupBoard');
+  if (board && board.scrollIntoView) board.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast('🎲 随机抽到关卡 ' + (target.number || '—') + ' · ' + target.title);
 }
 
 /** 选择关卡，渲染棋盘 */
@@ -160,6 +178,8 @@ function initLightup() {
   loadLightupList();
   const btn = $('luJumpBtn');
   const input = $('luJumpInput');
+  const rndBtn = $('luRandomBtn');
   if (btn) btn.onclick = jumpToLightup;
   if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') jumpToLightup(); });
+  if (rndBtn) rndBtn.onclick = randomLightup;
 }

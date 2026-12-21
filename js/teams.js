@@ -6,6 +6,8 @@
 let allTeams = [];
 let myTeams = [];
 let splendorGame = null;
+let stoneageGame = null;
+let activeGame = 'splendor';
 
 /* ---------- Tab 切换 ---------- */
 function initTabs() {
@@ -19,12 +21,27 @@ function initTabs() {
     tabs[key].btn.classList.add('active');
     tabs[key].view.classList.remove('hidden');
     if (key === 'rank') { renderRank(); renderHistory(); }
-    if (key === 'game') ensureGame();
+    if (key === 'game') { if (activeGame === 'stoneage') ensureStoneage(); else ensureGame(); }
   };
   tabs.team.btn.onclick = () => activate('team');
   tabs.game.btn.onclick = () => activate('game');
   tabs.rank.btn.onclick = () => activate('rank');
   window.__activateTeamTab = activate;
+}
+
+/* ---------- 桌游切换 ---------- */
+function initGameSwitch() {
+  document.querySelectorAll('.game-switch-btn').forEach(btn => {
+    btn.onclick = () => switchGame(btn.getAttribute('data-game'));
+  });
+}
+function switchGame(name) {
+  activeGame = name;
+  document.querySelectorAll('.game-switch-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-game') === name));
+  $('gameSplendor').classList.toggle('hidden', name !== 'splendor');
+  $('gameStoneage').classList.toggle('hidden', name !== 'stoneage');
+  if (name === 'splendor') ensureGame();
+  else ensureStoneage();
 }
 
 /* ---------- 我的团队 ---------- */
@@ -178,26 +195,38 @@ function fillTeamSelects() {
 }
 
 /* ---------- 桌游 ---------- */
+function playerDisplayName() {
+  return (currentProfile && currentProfile.username) || (currentUser ? userName(currentUser) : '你');
+}
 function ensureGame() {
   if (splendorGame) return; // 已创建，保留对局状态
   splendorGame = Splendor.createGame({
     targetScore: 15,
-    playerName: (currentProfile && currentProfile.username) || (currentUser ? userName(currentUser) : '你'),
-    onEnd: onGameEnd,
+    playerName: playerDisplayName(),
+    onEnd: (r) => onGameEnd(r, '璀璨宝石'),
   });
   splendorGame.start($('splendorMount'));
 }
+function ensureStoneage() {
+  if (stoneageGame) return;
+  stoneageGame = StoneAge.createGame({
+    playerName: playerDisplayName(),
+    onEnd: (r) => onGameEnd(r, '石器时代'),
+  });
+  stoneageGame.start($('stoneageMount'));
+}
 
-/** 一局结束：记录对局 + 积分 */
-async function onGameEnd(result) {
+/** 一局结束：记录对局 + 积分（通用） */
+async function onGameEnd(result, gameName) {
+  gameName = gameName || '璀璨宝石';
   let earned = 0;
   const teamId = $('gameTeamSelect').value || null;
 
   if (currentUser && teamId) {
     earned = result.win ? 30 : 10;
-    const notes = `璀璨宝石 · ${result.win ? '胜利' : '参与'} · 你 ${result.playerScore}:${result.aiScore} 电脑`;
+    const notes = `${gameName} · ${result.win ? '胜利' : '参与'} · 你 ${result.playerScore}:${result.aiScore} 电脑`;
     try {
-      await saveGameSession('璀璨宝石', teamId, currentUser,
+      await       saveGameSession(gameName, teamId, currentUser,
         [{ user_id: currentUser.id, score: result.playerScore, rank: result.win ? 1 : 2, is_winner: result.win }],
         notes);
       await addPointEvent(currentUser.id, teamId, earned, notes);
@@ -207,9 +236,9 @@ async function onGameEnd(result) {
     }
   } else if (currentUser && !teamId) {
     // 未选团队也记录对局历史（不计积分）
-    const notes = `璀璨宝石 · ${result.win ? '胜利' : '参与'} · 你 ${result.playerScore}:${result.aiScore} 电脑`;
+    const notes = `${gameName} · ${result.win ? '胜利' : '参与'} · 你 ${result.playerScore}:${result.aiScore} 电脑`;
     try {
-      await saveGameSession('璀璨宝石', null, currentUser,
+      await saveGameSession(gameName, null, currentUser,
         [{ user_id: currentUser.id, score: result.playerScore, rank: result.win ? 1 : 2, is_winner: result.win }], notes);
     } catch (e) { /* 静默 */ }
   }
@@ -232,7 +261,8 @@ async function onGameEnd(result) {
   $('resultClose').onclick = () => $('teamModal').classList.add('hidden');
   $('resultAgain').onclick = () => {
     $('teamModal').classList.add('hidden');
-    splendorGame.start($('splendorMount'));
+    if (gameName === '石器时代') stoneageGame.start($('stoneageMount'));
+    else splendorGame.start($('splendorMount'));
   };
 }
 
@@ -288,8 +318,9 @@ async function renderHistory() {
         const w = (s.scores || []).find(x => x.is_winner);
         if (w) winner = w.user_id === (currentUser && currentUser.id) ? '你获胜' : '玩家获胜';
       } catch (e) {}
+      const icon = /石器时代/.test(s.game_name || '') ? '🗿' : '💎';
       return `<div class="history-row">
-        <div class="history-icon">💎</div>
+        <div class="history-icon">${icon}</div>
         <div class="history-info">
           <div class="history-title">${escapeHtml(s.game_name)} ${winner ? `<span class="item-badge diff-easy">${winner}</span>` : ''}</div>
           <div class="history-notes">${escapeHtml(s.notes || '')}</div>
@@ -308,5 +339,6 @@ $('rankTeamSelect').addEventListener('change', renderHistory);
   await initCommon();
   currentUser = await getSession();
   initTabs();
+  initGameSwitch();
   await loadTeams();
 })();

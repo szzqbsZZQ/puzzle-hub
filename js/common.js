@@ -11,30 +11,58 @@ let currentProfile = null;
 
 /* ============================================================
  * 开屏特效：每个会话只播放一次（sessionStorage），可点击跳过
+ * 全新视觉：星云光晕 + 旋转星轨 + 上升粒子 + 逐字标题 + 能量汇聚
  * ============================================================ */
 (function playSplash() {
   try {
     if (sessionStorage.getItem('ph_splash_played') === '1') return;
   } catch (e) { /* 隐私模式下忽略 */ }
-  // 生成星空粒子
-  let stars = '';
-  for (let i = 0; i < 36; i++) {
+
+  // 漂浮星尘（上升动画）
+  let dust = '';
+  for (let i = 0; i < 30; i++) {
     const left = (Math.random() * 100).toFixed(1);
-    const top = (Math.random() * 100).toFixed(1);
-    const delay = (Math.random() * 2.4).toFixed(2);
-    const size = (2 + Math.random() * 2).toFixed(1);
-    stars += `<span class="splash-star" style="left:${left}%;top:${top}%;width:${size}px;height:${size}px;animation-delay:${delay}s"></span>`;
+    const delay = (Math.random() * 3).toFixed(2);
+    const dur = (2.5 + Math.random() * 2.5).toFixed(2);
+    const size = (2 + Math.random() * 3).toFixed(1);
+    dust += `<span class="sp-dust" style="left:${left}%;width:${size}px;height:${size}px;animation-delay:${delay}s;animation-duration:${dur}s"></span>`;
   }
+  // 轨道上的装饰星
+  let orbitStars = '';
+  for (let i = 0; i < 8; i++) {
+    const deg = i * 45;
+    orbitStars += `<span class="sp-orbit-dot" style="transform:rotate(${deg}deg)"></span>`;
+  }
+  // 标题逐字（品牌名）
+  const brand = '脑力大世界';
+  let brandChars = '';
+  for (let i = 0; i < brand.length; i++) {
+    brandChars += `<span style="animation-delay:${(0.6 + i * 0.12).toFixed(2)}s">${brand[i]}</span>`;
+  }
+
   const splash = document.createElement('div');
   splash.className = 'splash';
   splash.innerHTML =
-    '<div class="splash-stars">' + stars + '</div>' +
-    '<div class="splash-ring"></div><div class="splash-ring r2"></div>' +
-    '<div class="splash-logo">✦</div>' +
-    '<div class="splash-title"><span class="welcome">欢迎来到</span><span class="brand">脑力大世界</span></div>' +
-    '<div class="splash-by"><b>SFT 团队</b> 出品</div>' +
-    '<div class="splash-bar"><i></i></div>' +
-    '<div class="splash-skip">点击任意处跳过</div>';
+    '<div class="sp-nebula"></div>' +
+    '<div class="sp-aurora"></div>' +
+    '<div class="sp-grid"></div>' +
+    '<div class="sp-dusts">' + dust + '</div>' +
+    '<div class="sp-core">' +
+      '<div class="sp-orbit sp-orbit-a"></div>' +
+      '<div class="sp-orbit sp-orbit-b"></div>' +
+      '<div class="sp-orbit-dots">' + orbitStars + '</div>' +
+      '<div class="sp-halo"></div>' +
+      '<div class="sp-emblem"><span>✦</span></div>' +
+    '</div>' +
+    '<div class="sp-content">' +
+      '<div class="sp-welcome">W E L C O M E&nbsp;&nbsp;T O</div>' +
+      '<div class="sp-title">' + brandChars + '</div>' +
+      '<div class="sp-subtitle">开启你的脑力冒险</div>' +
+      '<div class="sp-divider"><i></i><span>✦</span><i></i></div>' +
+      '<div class="sp-by">SFT 团队 · 出品</div>' +
+    '</div>' +
+    '<div class="sp-progress"><i></i></div>' +
+    '<div class="sp-skip">点击任意处跳过 <span>›</span></div>';
   (document.body || document.documentElement).appendChild(splash);
   let closed = false;
   const close = () => {
@@ -42,11 +70,11 @@ let currentProfile = null;
     closed = true;
     splash.classList.add('hide');
     try { sessionStorage.setItem('ph_splash_played', '1'); } catch (e) {}
-    setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 750);
+    setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 900);
   };
   splash.addEventListener('click', close);
   splash.addEventListener('touchstart', close, { passive: true });
-  setTimeout(close, 3200);
+  setTimeout(close, 3600);
 })();
 
 function showToast(msg) {
