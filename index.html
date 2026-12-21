@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>谜题乐园 · Puzzle Hub</title>
-  <meta name="description" content="解谜、脑力题目、团队活动，一个网站全都有。" />
+  <meta name="description" content="解谜、脑力题目、团队桌游，一个网站全都有。出谜题、解谜题、刷脑力题冲排行榜，还能和团队一起玩桌游攒积分。" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -32,62 +32,147 @@
     <a href="README.md" target="_blank">查看配置说明 →</a>
   </div>
 
-  <main class="container">
+  <main>
+    <!-- ============ Hero ============ -->
     <section class="hero">
+      <div class="hero-glow hero-glow-a"></div>
+      <div class="hero-glow hero-glow-b"></div>
+      <div class="hero-eyebrow"><span class="sparkle">✦</span> 三大模块全面上线 · 免费畅玩</div>
       <h1>玩在一起，<span class="gradient-text">脑力全开</span></h1>
-      <p>出谜题、解谜题、刷脑力题目冲排行榜，还能和团队一起玩桌游、攒积分。你的所有脑力活动，都在这里。</p>
+      <p>出谜题、解谜题、刷脑力题冲排行榜，还能和团队一起玩桌游、攒积分。<br class="hide-sm" />你的所有脑力活动，都在这里。</p>
+      <div class="hero-actions">
+        <a href="puzzles.html" class="btn btn-primary btn-hero">开始探索 <span>→</span></a>
+        <a href="#how" class="btn btn-ghost btn-hero">了解玩法</a>
+      </div>
     </section>
 
-    <section class="status-strip" id="statusStrip">
-      <div class="status-item"><div class="num" id="statPuzzles">0</div><div class="lab">谜题</div></div>
-      <div class="status-item"><div class="num" id="statChallenges">0</div><div class="lab">脑力题目</div></div>
-      <div class="status-item"><div class="num" id="statTeams">0</div><div class="lab">团队</div></div>
-      <div class="status-item"><div class="num" id="statPlayers">0</div><div class="lab">玩家</div></div>
-    </section>
+    <div class="container">
+      <!-- ============ 统计条 ============ -->
+      <section class="status-strip" id="statusStrip">
+        <div class="status-item"><div class="status-icon ico-purple">🧩</div><div class="num" id="statPuzzles">0</div><div class="lab">谜题</div></div>
+        <div class="status-item"><div class="status-icon ico-cyan">🧠</div><div class="num" id="statChallenges">0</div><div class="lab">脑力题目</div></div>
+        <div class="status-item"><div class="status-icon ico-green">👥</div><div class="num" id="statTeams">0</div><div class="lab">团队</div></div>
+        <div class="status-item"><div class="status-icon ico-amber">🏆</div><div class="num" id="statPlayers">0</div><div class="lab">玩家</div></div>
+      </section>
 
-    <section class="module-grid">
-      <a href="puzzles.html" class="module-card m1">
-        <div class="module-icon">🧩</div>
-        <h2>解谜</h2>
-        <div class="module-en">Puzzle</div>
-        <p>发挥创意出一道谜题，或挑战别人出的谜题，看看谁能解开。</p>
-        <ul class="feature-list">
-          <li>上传自己的谜题（文字 + 图片）</li>
-          <li>做他人的谜题并提交答案</li>
-          <li>记录解题进度与尝试次数</li>
-        </ul>
-        <span class="btn btn-primary">进入解谜 →</span>
-      </a>
+      <!-- ============ 三大模块 ============ -->
+      <section class="module-grid">
+        <a href="puzzles.html" class="module-card m1">
+          <div class="module-icon">🧩</div>
+          <h2>解谜</h2>
+          <div class="module-en">Puzzle</div>
+          <p>发挥创意出一道谜题，或挑战别人出的谜题，看看谁能解开。</p>
+          <ul class="feature-list">
+            <li>上传自己的谜题（文字 + 图片）</li>
+            <li>做他人的谜题并提交答案</li>
+            <li>记录解题进度与尝试次数</li>
+          </ul>
+          <span class="btn btn-primary">进入解谜 →</span>
+        </a>
 
-      <a href="challenges.html" class="module-card m2">
-        <div class="module-icon">🧠</div>
-        <h2>脑力题目</h2>
-        <div class="module-en">Brain Teaser</div>
-        <p>精心准备的脑力挑战，答对得分，还能冲上排行榜成为大脑王者。</p>
-        <ul class="feature-list">
-          <li>预置的各类脑力题目</li>
-          <li>在线作答、即时判分</li>
-          <li>实时排行榜</li>
-        </ul>
-        <span class="btn btn-primary" style="background:var(--gradient-cyan)">进入挑战 →</span>
-      </a>
+        <a href="challenges.html" class="module-card m2">
+          <div class="module-icon">🧠</div>
+          <h2>脑力题目</h2>
+          <div class="module-en">Brain Teaser</div>
+          <p>精心准备的脑力挑战，答对得分，还能冲上排行榜成为大脑王者。</p>
+          <ul class="feature-list">
+            <li>预置的各类脑力题目</li>
+            <li>在线作答、即时判分</li>
+            <li>💡 点灯逻辑游戏 + 实时排行榜</li>
+          </ul>
+          <span class="btn btn-primary" style="background:var(--gradient-cyan)">进入挑战 →</span>
+        </a>
 
-      <a href="teams.html" class="module-card m3">
-        <div class="module-icon">👥</div>
-        <h2>团队 <span class="item-badge diff-easy" style="margin-left:6px">已上线</span></h2>
-        <div class="module-en">Team</div>
-        <p>加入团队，成员活动攒积分上榜单，还能一起玩桌游、记录每一局胜负。</p>
-        <ul class="feature-list">
-          <li>团队成员管理</li>
-          <li>活动积分榜</li>
-          <li>璀璨宝石 · 人机对战桌游</li>
-        </ul>
-        <span class="btn btn-primary" style="background:var(--gradient-green)">进入团队 →</span>
-      </a>
-    </section>
+        <a href="teams.html" class="module-card m3">
+          <div class="module-icon">👥</div>
+          <h2>团队 <span class="item-badge diff-easy" style="margin-left:6px">已上线</span></h2>
+          <div class="module-en">Team</div>
+          <p>加入团队，成员活动攒积分上榜单，还能一起玩桌游、记录每一局胜负。</p>
+          <ul class="feature-list">
+            <li>团队成员管理</li>
+            <li>活动积分榜</li>
+            <li>璀璨宝石 · 人机对战桌游</li>
+          </ul>
+          <span class="btn btn-primary" style="background:var(--gradient-green)">进入团队 →</span>
+        </a>
+      </section>
+
+      <!-- ============ 如何玩 ============ -->
+      <section class="how-section" id="how">
+        <div class="section-head center">
+          <h2>三步开启你的脑力之旅</h2>
+          <p>简单上手，随时开玩</p>
+        </div>
+        <div class="how-grid">
+          <div class="how-step">
+            <div class="how-num">1</div>
+            <div class="how-ico">🧩</div>
+            <h3>挑一个模块</h3>
+            <p>解谜、脑力题、团队桌游，总有一款适合你。</p>
+          </div>
+          <div class="how-step">
+            <div class="how-num">2</div>
+            <div class="how-ico">🎯</div>
+            <h3>参与挑战</h3>
+            <p>答题、解谜、对战，边玩边积累积分。</p>
+          </div>
+          <div class="how-step">
+            <div class="how-num">3</div>
+            <div class="how-ico">🏆</div>
+            <h3>冲上排行榜</h3>
+            <p>和伙伴一起比拼，看看谁是脑力王者。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 精选内容 ============ -->
+      <section class="featured-section">
+        <div class="section-head">
+          <h2>最新动态</h2>
+          <span class="idea-count">社区新鲜出炉的内容</span>
+        </div>
+        <div class="featured-grid">
+          <div class="panel featured-panel">
+            <div class="panel-title">🧩 最新谜题 <a href="puzzles.html" class="featured-more">查看全部 →</a></div>
+            <div id="featuredPuzzles" class="featured-list"><div class="loading">加载中…</div></div>
+          </div>
+          <div class="panel featured-panel">
+            <div class="panel-title">🧠 热门挑战 <a href="challenges.html" class="featured-more">查看全部 →</a></div>
+            <div id="featuredChallenges" class="featured-list"><div class="loading">加载中…</div></div>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
 
-  <footer class="footer"><p>谜题乐园 · 前端 GitHub Pages + 后端 Supabase · 一个学习中的全栈项目</p></footer>
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="brand"><span class="brand-icon">✦</span><span>谜题乐园</span></div>
+        <p>一个正在成长的全栈练习项目，用脑力连接彼此。</p>
+      </div>
+      <div class="footer-links">
+        <div>
+          <h4>探索</h4>
+          <a href="puzzles.html">解谜</a>
+          <a href="challenges.html">脑力题目</a>
+          <a href="teams.html">团队</a>
+        </div>
+        <div>
+          <h4>账户</h4>
+          <a href="login.html">登录</a>
+          <a href="login.html?mode=register">免费注册</a>
+          <a href="admin.html">管理后台</a>
+        </div>
+        <div>
+          <h4>关于</h4>
+          <a href="README.md" target="_blank">项目说明</a>
+          <a href="diagnose.html" target="_blank">诊断工具</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">谜题乐园 · 前端 GitHub Pages + 后端 Supabase · © 2026</div>
+  </footer>
 
   <div id="toast" class="toast hidden"></div>
 

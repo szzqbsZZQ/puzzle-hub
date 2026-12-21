@@ -45,6 +45,13 @@ function seedDemo() {
       { id: 'c3', title: '烧脑悖论', description: '一句话的长度', content: '「这句话是假的。」这句话是真的还是假的？', options: ['真', '假', '既真又假', '无法判定'], answer: '无法判定', difficulty: 'hard', points: 30, category: '逻辑', created_by: 'demo-admin' },
       { id: 'c4', title: '概率直觉', description: '别凭感觉', content: '抛硬币连续 5 次正面，第 6 次出现反面的概率是？', options: ['大于 50%', '小于 50%', '正好 50%'], answer: '正好 50%', difficulty: 'easy', points: 10, category: '数学', created_by: 'demo-admin' },
       { id: 'c5', title: '字母推理', description: '找出下一个', content: 'A, C, F, J, O, ?  下一个字母是？', options: ['U', 'T', 'V', 'S'], answer: 'U', difficulty: 'medium', points: 20, category: '语言', created_by: 'demo-admin' },
+      { id: 'c6', title: '三个开关与三盏灯', description: '经典逻辑推理', content: '房间外有三个开关对应房间内三盏灯，只能进房间一次。如何确定每个开关对应哪盏灯？', options: ['先开一个等5分钟再关，开第二个，进房间：亮的是第二个，不亮但热的是第一个，不亮且冷的是第三个', '开两个开关进房间看哪两盏亮', '随便开一个进房间看'], answer: '先开一个等5分钟再关，开第二个，进房间：亮的是第二个，不亮但热的是第一个，不亮且冷的是第三个', difficulty: 'medium', points: 20, category: '逻辑', created_by: 'demo-admin' },
+      { id: 'c7', title: '狼羊菜过河', description: '经典渡河问题', content: '农夫要带狼、羊、白菜过河，船一次只能带一样。农夫不在时狼会吃羊、羊会吃白菜。怎样安排才能全部安全过河？', options: ['先带羊过河空手回，带狼过河把羊带回，带白菜过河空手回，最后带羊过河', '先带狼过河，再带羊过河', '先带白菜过河，再带羊过河'], answer: '先带羊过河空手回，带狼过河把羊带回，带白菜过河空手回，最后带羊过河', difficulty: 'hard', points: 30, category: '逻辑', created_by: 'demo-admin' },
+      { id: 'c8', title: '三门问题', description: '反直觉的概率', content: '三扇门后一扇是汽车、两扇是山羊。你选一扇后，主持人打开另一扇有山羊的门，问你要不要换？换门后中奖概率是？', options: ['换门 2/3，不换 1/3', '换不换都是 1/2', '换门 1/2', '不换更高'], answer: '换门 2/3，不换 1/3', difficulty: 'hard', points: 30, category: '数学', created_by: 'demo-admin' },
+      { id: 'c9', title: '生日悖论', description: '概率没有直觉', content: '一个房间里至少有多少人，就有超过 50% 的概率至少两人生日相同？（忽略闰年）', options: ['23 人', '183 人', '365 人', '12 人'], answer: '23 人', difficulty: 'medium', points: 20, category: '数学', created_by: 'demo-admin' },
+      { id: 'c10', title: '天平找假币', description: '最少称量', content: '有 9 枚外观相同的硬币，其中 1 枚是假的且比真币轻。用天平最少称几次能保证找出假币？', options: ['2 次', '1 次', '3 次', '4 次'], answer: '2 次', difficulty: 'medium', points: 20, category: '逻辑', created_by: 'demo-admin' },
+      { id: 'c11', title: '锯木棍', description: '别被直觉骗了', content: '把一根木棍锯成 5 段，每锯一次需要 2 分钟，一共需要多少分钟？', options: ['8 分钟', '10 分钟', '5 分钟', '6 分钟'], answer: '8 分钟', difficulty: 'easy', points: 10, category: '数学', created_by: 'demo-admin' },
+      { id: 'c12', title: '蜗牛爬井', description: '最后一天不掉下来', content: '一口井深 10 米，蜗牛白天向上爬 3 米，晚上滑下 2 米。它几天能爬出井口？', options: ['8 天', '10 天', '7 天', '9 天'], answer: '8 天', difficulty: 'medium', points: 20, category: '数学', created_by: 'demo-admin' },
     ]);
   }
   if (!localStorage.getItem(K.ATTEMPTS)) lsSet(K.ATTEMPTS, []);
