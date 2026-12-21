@@ -1,14 +1,21 @@
 /* ============================================================
- * 璀璨宝石（Splendor）· 简化人机对战引擎
+ * 璀璨宝石（Splendor）· 完整规则人机对战引擎
  * ------------------------------------------------------------
- * 德式策略桌游。玩家 vs 电脑，先到目标分（默认 15）者获胜。
- * 每回合三选一：① 拿 3 个不同颜色宝石 ② 买发展卡 ③ 预留 1 张卡
- * 买到的卡提供永久折扣（同色宝石抵扣）；黄金为万能筹码。
+ * 规则：
+ *  - 2 人局：五种宝石各 4 枚（玩家数+2），黄金 5 枚。
+ *  - 发展卡三级牌库 40/30/20 张，每级随机翻 4 张明牌。
+ *  - 贵族卡 10 张，开局抽 3 张（玩家数+1）；满足发展卡要求即自动获得。
+ *  - 折扣：买 N 张某色卡，买卡时该色宝石成本减少 N。
+ *  - 回合三选一：取宝石 / 购买发展卡 / 预定发展卡。
+ *      · 取宝石：3 种不同颜色各 1 枚，或同色 2 枚（该色银行≥4）。
+ *      · 购买：花宝石（黄金万能）买卡，得分并可能获得贵族卡。
+ *      · 预定：把明牌放到面前，得 1 枚黄金（有则给），最多 3 张。
+ *  - 买/预定后从同等级牌堆补 1 张到空位（牌堆空则不补）。
+ *  - 手持宝石+黄金上限 10，超出需丢弃。
+ *  - 所有行动二次确认。先到 15 分后等本轮结束结算，同分买卡少者胜。
  *
- * 本文件不依赖任何外部库，纯前端逻辑。通过 window.Splendor 暴露：
- *   Splendor.createGame({ targetScore, onEnd, playerName })
- *     -> { start(), destroy() }
- *   onEnd(result) 回调：{ win, playerScore, aiScore, playerName, moves }
+ * 通过 window.Splendor.createGame({ targetScore, onEnd, playerName }) 暴露。
+ * onEnd(result) => { win, playerScore, aiScore, playerName, moves, targetScore }
  * ============================================================ */
 (function (global) {
   'use strict';
@@ -26,7 +33,7 @@
   const COLOR_KEYS = GEM_KEYS.filter(k => k !== 'gold');
   const GEM_MAP = {}; GEMS.forEach(g => GEM_MAP[g.key] = g);
 
-  /* ---------- 立体宝石 SVG 生成（八边形明亮切割，无外部依赖） ---------- */
+  /* ---------- 立体宝石 SVG 生成 ---------- */
   function hex2rgb(h) {
     h = h.replace('#', '');
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
@@ -39,7 +46,6 @@
     const c = hex2rgb(hex), k = Math.abs(t);
     return rgb2hex(c.map((v, i) => v + (target[i] - v) * k));
   }
-  // 每个宝石的切面配色：光从左上照射
   const GEM_FACETS = {};
   GEMS.forEach(g => {
     const base = g.color;
@@ -74,35 +80,57 @@
     return s;
   }
 
-  // 每张牌模板：cost=成本(颜色->数量), discount=买到后永久抵扣的颜色, points=胜利分
-  const CARD_POOL = [
-    // 1 分牌
-    { cost: { white: 1, blue: 1, green: 1 }, discount: 'red',   points: 1 },
-    { cost: { blue: 1, green: 1, red: 1 },   discount: 'black', points: 1 },
-    { cost: { green: 1, red: 1, black: 1 },  discount: 'white', points: 1 },
-    { cost: { red: 1, black: 1, white: 1 },  discount: 'blue',  points: 1 },
-    { cost: { black: 1, white: 1, blue: 1 }, discount: 'green', points: 1 },
-    { cost: { white: 2, blue: 1 },           discount: 'green', points: 1 },
-    { cost: { blue: 2, red: 1 },             discount: 'black', points: 1 },
-    { cost: { green: 2, black: 1 },          discount: 'white', points: 1 },
-    { cost: { red: 2, white: 1 },            discount: 'blue',  points: 1 },
-    { cost: { black: 2, green: 1 },          discount: 'red',   points: 1 },
-    // 2 分牌
-    { cost: { white: 2, blue: 2, green: 1 }, discount: 'red',   points: 2 },
-    { cost: { blue: 2, green: 2, red: 1 },   discount: 'black', points: 2 },
-    { cost: { green: 2, red: 2, black: 1 },  discount: 'white', points: 2 },
-    { cost: { red: 2, black: 2, white: 1 },  discount: 'blue',  points: 2 },
-    { cost: { black: 2, white: 2, blue: 1 }, discount: 'green', points: 2 },
-    { cost: { white: 3, green: 2 },          discount: 'blue',  points: 2 },
-    { cost: { blue: 3, red: 2 },             discount: 'green', points: 2 },
-    { cost: { green: 3, black: 2 },          discount: 'red',   points: 2 },
-    // 3 分牌
-    { cost: { white: 3, blue: 3, green: 2 }, discount: 'red',   points: 3 },
-    { cost: { blue: 3, green: 3, red: 2 },   discount: 'black', points: 3 },
-    { cost: { green: 3, red: 3, black: 2 },  discount: 'white', points: 3 },
-    { cost: { red: 3, black: 3, white: 2 },  discount: 'blue',  points: 3 },
-    { cost: { black: 3, white: 3, blue: 2 }, discount: 'green', points: 3 },
-    { cost: { white: 4, green: 3 },          discount: 'blue',  points: 3 },
+  /* ---------- 卡牌模板 ---------- */
+  const CARD_TEMPLATES = {
+    1: [
+      { cost: { white: 1, blue: 1, green: 1 }, discount: 'red',   points: 0 },
+      { cost: { blue: 1, green: 1, red: 1 },   discount: 'black', points: 0 },
+      { cost: { green: 1, red: 1, black: 1 },  discount: 'white', points: 0 },
+      { cost: { red: 1, black: 1, white: 1 },  discount: 'blue',  points: 0 },
+      { cost: { black: 1, white: 1, blue: 1 }, discount: 'green', points: 0 },
+      { cost: { white: 2, blue: 1 },           discount: 'green', points: 1 },
+      { cost: { blue: 2, red: 1 },             discount: 'black', points: 1 },
+      { cost: { green: 2, black: 1 },          discount: 'white', points: 1 },
+      { cost: { red: 2, white: 1 },            discount: 'blue',  points: 1 },
+      { cost: { black: 2, green: 1 },          discount: 'red',   points: 1 },
+    ],
+    2: [
+      { cost: { white: 2, blue: 2, green: 1 }, discount: 'red',   points: 1 },
+      { cost: { blue: 2, green: 2, red: 1 },   discount: 'black', points: 1 },
+      { cost: { green: 2, red: 2, black: 1 },  discount: 'white', points: 1 },
+      { cost: { red: 2, black: 2, white: 1 },  discount: 'blue',  points: 1 },
+      { cost: { black: 2, white: 2, blue: 1 }, discount: 'green', points: 1 },
+      { cost: { white: 3, blue: 2 },           discount: 'green', points: 2 },
+      { cost: { green: 3, red: 2 },            discount: 'red',   points: 2 },
+      { cost: { red: 3, white: 2 },            discount: 'blue',  points: 2 },
+      { cost: { black: 3, blue: 2 },           discount: 'black', points: 2 },
+      { cost: { white: 2, green: 2, red: 2 },  discount: 'white', points: 2 },
+    ],
+    3: [
+      { cost: { white: 3, blue: 3, green: 2 }, discount: 'red',   points: 2 },
+      { cost: { blue: 3, green: 3, red: 2 },   discount: 'black', points: 2 },
+      { cost: { green: 3, red: 3, black: 2 },  discount: 'white', points: 2 },
+      { cost: { red: 3, black: 3, white: 2 },  discount: 'blue',  points: 2 },
+      { cost: { black: 3, white: 3, blue: 2 }, discount: 'green', points: 2 },
+      { cost: { white: 4, blue: 3 },           discount: 'green', points: 3 },
+      { cost: { green: 4, red: 3 },            discount: 'red',   points: 3 },
+      { cost: { red: 4, black: 3 },            discount: 'black', points: 3 },
+      { cost: { white: 3, blue: 3, green: 3, red: 3 }, discount: 'white', points: 4 },
+      { cost: { blue: 3, green: 3, red: 3, black: 3 },  discount: 'blue',  points: 4 },
+    ],
+  };
+  const DECK_SIZE = { 1: 40, 2: 30, 3: 20 };
+  const NOBLE_TEMPLATES = [
+    { require: { white: 3, blue: 3 }, points: 3 },
+    { require: { blue: 3, green: 3 }, points: 3 },
+    { require: { green: 3, red: 3 }, points: 3 },
+    { require: { red: 3, black: 3 }, points: 3 },
+    { require: { black: 3, white: 3 }, points: 3 },
+    { require: { white: 4 }, points: 3 },
+    { require: { blue: 4 }, points: 3 },
+    { require: { green: 4 }, points: 3 },
+    { require: { red: 4 }, points: 3 },
+    { require: { black: 4 }, points: 3 },
   ];
 
   function shuffle(arr) {
@@ -113,7 +141,16 @@
     }
     return a;
   }
-
+  function buildDeck(tier) {
+    const tpl = CARD_TEMPLATES[tier];
+    const n = DECK_SIZE[tier];
+    const cards = [];
+    for (let i = 0; i < n; i++) {
+      const t = tpl[i % tpl.length];
+      cards.push(Object.assign({}, t, { id: 't' + tier + '-' + i, tier: tier, cost: Object.assign({}, t.cost) }));
+    }
+    return shuffle(cards);
+  }
   function emptyGems() {
     const o = {}; GEM_KEYS.forEach(k => o[k] = 0); return o;
   }
@@ -132,35 +169,40 @@
     let ended = false;
 
     function newState() {
+      const bank = {}; COLOR_KEYS.forEach(k => bank[k] = 4); bank.gold = 5;
       return {
-        bank: { white: 7, blue: 7, green: 7, red: 7, black: 7, gold: 5 },
-        deck: shuffle(CARD_POOL).map((c, i) => Object.assign({}, c, { id: 'c' + i })),
-        market: [],           // 场上 4 张明牌
-        player: { gems: emptyGems(), cards: [], reserved: [], score: 0 },
-        ai:     { gems: emptyGems(), cards: [], reserved: [], score: 0 },
+        bank: bank,
+        decks: { 1: buildDeck(1), 2: buildDeck(2), 3: buildDeck(3) },
+        market: { 1: [], 2: [], 3: [] },
+        nobles: shuffle(NOBLE_TEMPLATES).slice(0, 3).map((n, i) => Object.assign({}, n, { id: 'n' + i })),
+        player: { gems: emptyGems(), cards: [], reserved: [], nobles: [], score: 0 },
+        ai:     { gems: emptyGems(), cards: [], reserved: [], nobles: [], score: 0 },
         turn: 'player',
-        phase: 'normal',      // normal | take | reserve
+        phase: 'normal',       // normal | take | reserve | discard
+        takeMode: null,        // 'diff' | 'same'
         takeSel: [],
-        reserveFrom: null,    // 'market' | 'reserved'
+        pending: null,         // { type:'buy'|'reserve'|'take', ... } 二次确认
+        discardLeft: 0,
+        pendingWin: false,
         moves: 0,
         log: [],
-        message: '你的回合：拿宝石 / 买卡 / 预留卡牌',
+        message: '你的回合：取宝石 / 购买发展卡 / 预定发展卡',
       };
     }
 
-    function drawToMarket() {
-      while (state.market.length < 4 && state.deck.length) {
-        state.market.push(state.deck.pop());
+    function fillMarket(tier) {
+      const slots = 4 - state.market[tier].length;
+      for (let i = 0; i < slots && state.decks[tier].length; i++) {
+        state.market[tier].push(state.decks[tier].pop());
       }
     }
+    function fillAllMarkets() { [1, 2, 3].forEach(fillMarket); }
 
     function discounts(side) {
       const d = {}; COLOR_KEYS.forEach(k => d[k] = 0);
       state[side].cards.forEach(c => { if (c.discount) d[c.discount] += 1; });
       return d;
     }
-
-    // 实际需要支付的宝石（已扣折扣）
     function payableCost(side, card) {
       const d = discounts(side);
       const need = {};
@@ -170,152 +212,200 @@
       });
       return need;
     }
-
     function canAfford(side, card) {
       const need = payableCost(side, card);
       const gems = state[side].gems;
-      let total = 0;
-      COLOR_KEYS.forEach(k => { total += Math.max(0, need[k] - (gems[k] || 0)); });
-      return total <= (gems.gold || 0);
+      let short = 0;
+      COLOR_KEYS.forEach(k => { short += Math.max(0, need[k] - (gems[k] || 0)); });
+      return short <= (gems.gold || 0);
     }
-
+    // 支付：普通宝石与黄金都归还银行（真实规则）。返回是否成功
     function payForCard(side, card) {
+      if (!canAfford(side, card)) return false;
       const need = payableCost(side, card);
       const gems = state[side].gems;
       let goldNeeded = 0;
       COLOR_KEYS.forEach(k => {
         const use = Math.min(gems[k] || 0, need[k]);
-        gems[k] -= use;
-        state.bank[k] += use;
+        gems[k] -= use; state.bank[k] += use;
         goldNeeded += need[k] - use;
       });
-      gems.gold -= goldNeeded; // 黄金不归还银行（万能筹码消耗）
+      if (goldNeeded > 0) {
+        const useGold = Math.min(gems.gold, goldNeeded);
+        gems.gold -= useGold; state.bank.gold += useGold;
+      }
+      return true;
     }
-
     function scoreOf(side) {
-      return state[side].cards.reduce((s, c) => s + c.points, 0);
+      return state[side].cards.reduce((s, c) => s + (c.points || 0), 0) +
+             state[side].nobles.reduce((s, n) => s + (n.points || 0), 0);
     }
-
     function addLog(text) {
       state.log.unshift(text);
       if (state.log.length > 8) state.log.pop();
     }
 
-    /* ---------- 玩家动作 ---------- */
-    function takeGems(side, keys) {
-      // 拿不同颜色的宝石，每种银行需 >=1
-      keys.forEach(k => {
-        if (state.bank[k] > 0) { state.bank[k] -= 1; state[side].gems[k] += 1; }
+    /* ---------- 贵族卡：满足条件自动获得 ---------- */
+    function checkNobles(side) {
+      const owned = state[side];
+      const colorCount = {}; COLOR_KEYS.forEach(k => colorCount[k] = 0);
+      owned.cards.forEach(c => { if (c.discount) colorCount[c.discount] += 1; });
+      const got = [];
+      state.nobles.slice().forEach(n => {
+        const ok = Object.keys(n.require).every(k => colorCount[k] >= n.require[k]);
+        if (ok) {
+          owned.nobles.push(n);
+          state.nobles.splice(state.nobles.indexOf(n), 1);
+          got.push(n);
+        }
       });
+      return got;
     }
 
+    /* ---------- 核心动作 ---------- */
+    function takeGems(side, keys, countEach) {
+      keys.forEach(k => {
+        const take = Math.min(countEach, state.bank[k]);
+        state.bank[k] -= take; state[side].gems[k] += take;
+      });
+    }
     function buyCard(side, card, fromReserved) {
-      if (!canAfford(side, card)) return false;
-      payForCard(side, card);
-      state[side].cards.push(card);
+      if (!payForCard(side, card)) return false;
       if (fromReserved) {
         const idx = state[side].reserved.findIndex(r => r.id === card.id);
         if (idx >= 0) state[side].reserved.splice(idx, 1);
       } else {
-        const idx = state.market.findIndex(c => c && c.id === card.id);
-        if (idx >= 0) state.market.splice(idx, 1);
-        drawToMarket();
+        const tier = card.tier;
+        const idx = state.market[tier].findIndex(c => c && c.id === card.id);
+        if (idx >= 0) { state.market[tier].splice(idx, 1); fillMarket(tier); }
       }
+      state[side].cards.push(card);
+      const got = checkNobles(side);
       state[side].score = scoreOf(side);
+      got.forEach(n => addLog((side === 'player' ? '你' : '电脑') + '获得贵族卡 +' + n.points + ' 分'));
+      return true;
+    }
+    function reserveCard(side, card) {
+      if (state[side].reserved.length >= 3) return false;
+      const tier = card.tier;
+      const idx = state.market[tier].findIndex(c => c && c.id === card.id);
+      if (idx < 0) return false;
+      state.market[tier].splice(idx, 1);
+      state[side].reserved.push(card);
+      if (state.bank.gold > 0) { state.bank.gold -= 1; state[side].gems.gold += 1; }
+      fillMarket(tier);
       return true;
     }
 
-    function reserveCard(side, card, fromReserved) {
-      if (state[side].reserved.length >= 3) return false;
-      if (fromReserved) return false;
-      const idx = state.market.findIndex(c => c && c.id === card.id);
-      if (idx < 0) return false;
-      state.market.splice(idx, 1);
-      state[side].reserved.push(card);
-      if (state.bank.gold > 0) { state.bank.gold -= 1; state[side].gems.gold += 1; }
-      drawToMarket();
-      return true;
+    /* ---------- 10 枚上限：AI 自动丢弃 ---------- */
+    function aiTrimGems() {
+      const ai = state.ai;
+      while (gemTotal(ai.gems) > 10) {
+        const d = discounts('ai');
+        let best = null, bestScore = Infinity;
+        COLOR_KEYS.concat(['gold']).forEach(k => {
+          if (ai.gems[k] <= 0) return;
+          const useless = (k === 'gold' ? 0 : d[k]) - ai.gems[k];
+          if (useless < bestScore) { bestScore = useless; best = k; }
+        });
+        if (!best) break;
+        ai.gems[best] -= 1; state.bank[best] += 1;
+      }
     }
 
     /* ---------- AI ---------- */
     function aiChooseAction() {
       const ai = state.ai;
-      // 1) 先尝试买能买得起的、分数最高的卡（含预留牌）
+      // 1) 买能买得起的高分卡（含预留牌）
       const candidates = [];
-      state.market.forEach(c => { if (c && canAfford('ai', c)) candidates.push({ card: c, from: 'market' }); });
+      [1, 2, 3].forEach(t => state.market[t].forEach(c => { if (c && canAfford('ai', c)) candidates.push({ card: c, from: 'market' }); }));
       ai.reserved.forEach(c => { if (canAfford('ai', c)) candidates.push({ card: c, from: 'reserved' }); });
       if (candidates.length) {
         candidates.sort((a, b) => b.card.points - a.card.points);
         const pick = candidates[0];
         buyCard('ai', pick.card, pick.from === 'reserved');
-        addLog('电脑买下一张 ' + pick.card.points + ' 分卡' + (pick.from === 'reserved' ? '（预留牌）' : ''));
+        addLog('电脑买下一张 ' + pick.card.points + ' 分卡');
         return;
       }
-      // 2) 预留高价值卡（分数>=2 且预留位未满）
-      const high = state.market.filter(c => c && c.points >= 2);
-      if (ai.reserved.length < 3 && high.length && Math.random() < 0.35) {
+      // 2) 预留高价值卡（分数≥2，预留位未满，黄金有，随机）
+      const high = [];
+      [1, 2, 3].forEach(t => state.market[t].forEach(c => { if (c && c.points >= 2) high.push(c); }));
+      if (ai.reserved.length < 3 && state.bank.gold > 0 && high.length && Math.random() < 0.4) {
         const pick = high.sort((a, b) => b.points - a.points)[0];
-        reserveCard('ai', pick, false);
-        addLog('电脑预留了一张 ' + pick.points + ' 分卡');
-        return;
+        if (reserveCard('ai', pick)) { addLog('电脑预留了一张 ' + pick.points + ' 分卡'); return; }
       }
-      // 3) 拿 3 个不同颜色宝石：优先自己买得起的卡所缺的颜色
-      const want = {};
-      COLOR_KEYS.forEach(k => want[k] = 0);
-      const targets = state.market.filter(Boolean);
-      targets.forEach(c => {
+      // 3) 取宝石
+      const want = {}; COLOR_KEYS.forEach(k => want[k] = 0);
+      [1, 2, 3].forEach(t => state.market[t].forEach(c => {
+        if (!c) return;
         const need = payableCost('ai', c);
-        COLOR_KEYS.forEach(k => { if (need[k] > (ai.gems[k] || 0)) want[k] += c.points; });
-      });
-      const avail = COLOR_KEYS.filter(k => state.bank[k] > 0);
-      // 黄金不足时优先补黄金
-      avail.sort((a, b) => want[b] - want[a]);
-      let picks = avail.slice(0, 3);
-      if (!picks.length && state.bank.gold > 0) picks = ['gold'];
-      takeGems('ai', picks);
-      addLog('电脑拿走了 ' + picks.map(k => GEM_MAP[k].name).join('、'));
+        COLOR_KEYS.forEach(k => { if (need[k] > (ai.gems[k] || 0)) want[k] += c.points + 1; });
+      }));
+      const sameCandidates = COLOR_KEYS.filter(k => state.bank[k] >= 4 && want[k] >= 3);
+      if (sameCandidates.length && gemTotal(ai.gems) <= 8) {
+        const k = sameCandidates.sort((a, b) => want[b] - want[a])[0];
+        takeGems('ai', [k], 2);
+        addLog('电脑拿走 2 枚' + GEM_MAP[k].name);
+      } else {
+        const avail = COLOR_KEYS.filter(k => state.bank[k] > 0);
+        avail.sort((a, b) => want[b] - want[a]);
+        const picks = avail.slice(0, 3);
+        if (picks.length) takeGems('ai', picks, 1);
+        else if (state.bank.gold > 0) takeGems('ai', ['gold'], 1);
+        addLog('电脑拿走了 ' + (picks.length ? picks.map(k => GEM_MAP[k].name).join('、') : '黄金'));
+      }
+      aiTrimGems();
     }
 
+    /* ---------- 回合推进 ---------- */
     function endTurn() {
       state.moves += 1;
       state.player.score = scoreOf('player');
       state.ai.score = scoreOf('ai');
-      if (state.player.score >= targetScore || state.ai.score >= targetScore) {
-        finish(); return;
-      }
-      // 电脑回合
+      if (state.player.score >= targetScore) state.pendingWin = true;
+      state.pending = null;
       state.turn = 'ai';
       render();
       setTimeout(function () {
         if (ended) return;
         aiChooseAction();
         state.ai.score = scoreOf('ai');
-        state.turn = 'player';
         state.moves += 1;
-        if (state.ai.score >= targetScore || state.player.score >= targetScore) {
-          finish(); return;
-        }
-        if (state.deck.length === 0 && state.market.filter(Boolean).length === 0) {
-          finish(); return;
-        }
-        state.phase = 'normal';
-        state.takeSel = [];
-        state.message = '你的回合：拿宝石 / 买卡 / 预留卡牌';
+        if (state.pendingWin || state.ai.score >= targetScore) { finish(); return; }
+        if (noCardsLeft()) { finish(); return; }
+        state.turn = 'player';
+        state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+        state.message = '你的回合：取宝石 / 购买发展卡 / 预定发展卡';
         render();
-      }, 520);
+      }, 560);
     }
-
+    function noCardsLeft() {
+      return [1, 2, 3].every(t => state.decks[t].length === 0 && state.market[t].filter(Boolean).length === 0);
+    }
     function finish() {
       ended = true;
       const p = scoreOf('player');
       const a = scoreOf('ai');
-      const win = p > a || (p === a && state.player.cards.length <= state.ai.cards.length);
+      // 同分买卡少者胜
+      const win = p !== a ? p > a : state.player.cards.length <= state.ai.cards.length;
       state.message = win ? '🎉 你赢了！' : '电脑获胜，再接再厉！';
       render();
-      // 触发结算回调
       setTimeout(function () {
         onEnd({ win: win, playerScore: p, aiScore: a, playerName: playerName, moves: state.moves, targetScore: targetScore });
       }, 300);
+    }
+
+    /** 玩家完成动作后统一检查 10 枚上限 */
+    function afterPlayerAction() {
+      if (gemTotal(state.player.gems) > 10) {
+        state.discardLeft = gemTotal(state.player.gems) - 10;
+        state.phase = 'discard';
+        state.message = '宝石超过 10 枚，请丢弃 ' + state.discardLeft + ' 枚';
+        render();
+        return false;
+      }
+      endTurn();
+      return true;
     }
 
     /* ---------- 渲染 ---------- */
@@ -324,7 +414,6 @@
       return '<span class="sg-gem ' + (extraClass || '') + '" title="' + g.name + '">' +
         gemSvg(k) + (count != null ? '<b>' + count + '</b>' : '') + '</span>';
     }
-
     function gemRow(gems, showZero) {
       return GEM_KEYS.map(k => {
         const n = gems[k] || 0;
@@ -332,8 +421,17 @@
         return gemChip(k, n);
       }).join('');
     }
-
-    function cardHtml(card, idx, context) {
+    function requireChips(req) {
+      return COLOR_KEYS.filter(k => req[k] > 0).map(k => gemChip(k, req[k])).join('');
+    }
+    function cardHtml(card, idx, ctx) {
+      const where = ctx.where; // 'market' | 'reserved' | 'noble'
+      if (where === 'noble') {
+        return '<div class="sg-noble ' + (ctx.claimed ? 'sg-noble-claimed' : '') + '">' +
+          '<div class="sg-noble-head"><span class="sg-noble-pts">👑 +' + card.points + '</span></div>' +
+          '<div class="sg-noble-req">需要 ' + requireChips(card.require) + '</div>' +
+          (ctx.claimed ? '<div class="sg-noble-tag">已获得</div>' : '') + '</div>';
+      }
       if (!card) return '<div class="sg-card sg-slot">牌库已空</div>';
       const need = payableCost('player', card);
       const afford = canAfford('player', card);
@@ -343,57 +441,97 @@
         return gemChip(k, need[k], short ? 'sg-need' : 'sg-have');
       }).join('');
       const dColor = GEM_MAP[card.discount] ? GEM_MAP[card.discount].color : '#cbd5e1';
-      const act = context === 'reserved' ? 'data-act="buy-reserved" data-idx="' + idx + '"'
-        : 'data-act="buy-market" data-idx="' + idx + '"';
+      const act = where === 'reserved' ? 'data-act="buy-reserved" data-idx="' + idx + '"'
+        : 'data-act="buy-market" data-tier="' + card.tier + '" data-idx="' + idx + '"';
       const clickable = state.turn === 'player' && state.phase === 'normal' ? '' : 'sg-locked';
       return '<div class="sg-card ' + (afford ? 'sg-afford' : '') + ' ' + clickable + '" ' + act + '>' +
         '<div class="sg-card-top"><span class="sg-pts">' + card.points + ' 分</span>' +
-        '<span class="sg-disc" title="买到后永久抵扣 ' + (GEM_MAP[card.discount] ? GEM_MAP[card.discount].name : '') + '">' +
+        '<span class="sg-disc" title="' + (GEM_MAP[card.discount] ? GEM_MAP[card.discount].name : '') + '折扣">' +
         '<span class="sg-disc-dot" style="background:' + dColor + '"></span>−1</span></div>' +
         '<div class="sg-card-cost">' + (costHtml || '<span class="sg-free">免费</span>') + '</div>' +
+        '<div class="sg-card-tier">Lv.' + card.tier + '</div>' +
         '</div>';
     }
 
     function render() {
-      if (!root) return;
-      const bank = state.bank;
-      const player = state.player;
-      const ai = state.ai;
+      if (!root || !state) return;
+      const bank = state.bank, player = state.player, ai = state.ai;
 
       const bankGems = GEM_KEYS.map(k => {
         const g = GEM_MAP[k];
         const sel = state.takeSel.indexOf(k) >= 0;
         const disabled = bank[k] <= 0 ? 'sg-empty' : '';
-        const pickable = (state.phase === 'take' && bank[k] > 0) ? 'sg-pickable' : '';
+        let pickable = '';
+        if (state.phase === 'take') {
+          if (state.takeMode === 'diff' && k !== 'gold' && bank[k] > 0) pickable = 'sg-pickable';
+          if (state.takeMode === 'same' && k !== 'gold' && bank[k] >= 4) pickable = 'sg-pickable';
+        }
         return '<button class="sg-gem sg-bank-gem ' + disabled + ' ' + pickable + ' ' + (sel ? 'sg-selected' : '') + '" ' +
-          'data-act="take" data-gem="' + k + '" title="' + g.name + '">' +
+          'data-act="take" data-gem="' + k + '" title="' + g.name + ' ×' + bank[k] + '">' +
           gemSvg(k) + '<b>' + bank[k] + '</b></button>';
       }).join('');
 
-      const marketHtml = state.market.map((c, i) => cardHtml(c, i, 'market')).join('');
+      const tierHtml = [1, 2, 3].map(t => {
+        const cards = state.market[t].map((c, i) => cardHtml(c, i, { where: 'market' })).join('');
+        return '<div class="sg-tier"><div class="sg-tier-title">Lv.' + t + ' <span class="sg-sub">牌库 ' + state.decks[t].length + ' · 每级翻 4 张</span></div>' +
+          '<div class="sg-tier-cards">' + cards + '</div></div>';
+      }).join('');
+
+      const nobleHtml = state.nobles.length
+        ? state.nobles.map((n, i) => cardHtml(n, i, { where: 'noble', claimed: false })).join('')
+        : '<div class="sg-empty-hint">贵族卡已被领取</div>';
+      const myNobleHtml = player.nobles.length
+        ? player.nobles.map((n, i) => cardHtml(n, i, { where: 'noble', claimed: true })).join('') : '';
+      const aiNobleHtml = ai.nobles.length
+        ? ai.nobles.map((n, i) => cardHtml(n, i, { where: 'noble', claimed: true })).join('') : '';
+
       const reservedHtml = player.reserved.length
-        ? player.reserved.map((c, i) => cardHtml(c, i, 'reserved')).join('')
-        : '<div class="sg-empty-hint">暂无预留牌</div>';
+        ? player.reserved.map((c, i) => cardHtml(c, i, { where: 'reserved' })).join('')
+        : '<div class="sg-empty-hint">暂无预留牌（最多 3 张）</div>';
 
       let actionHtml = '';
-      if (state.turn === 'player') {
+      if (state.turn === 'player' && !ended) {
         if (state.phase === 'normal') {
           actionHtml =
-            '<button class="btn btn-ghost" data-act="phase-take">💎 拿宝石</button>' +
-            '<button class="btn btn-ghost" data-act="phase-reserve">🃏 预留卡牌</button>' +
-            '<span class="sg-tip">直接点下方明牌即可购买</span>';
+            '<button class="btn btn-ghost" data-act="phase-take">💎 取宝石</button>' +
+            '<button class="btn btn-ghost" data-act="phase-reserve">🃏 预定发展卡</button>' +
+            '<span class="sg-tip">直接点发展卡购买</span>';
         } else if (state.phase === 'take') {
           actionHtml =
-            '<button class="btn btn-primary" data-act="confirm-take">确认拿取 (' + state.takeSel.length + '/3)</button>' +
-            '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>' +
-            '<span class="sg-tip">选择 1–3 个不同颜色的宝石</span>';
+            '<button class="btn ' + (state.takeMode === 'diff' ? 'btn-primary' : 'btn-ghost') + '" data-act="mode-diff">3 种不同各 1 枚</button>' +
+            '<button class="btn ' + (state.takeMode === 'same' ? 'btn-primary' : 'btn-ghost') + '" data-act="mode-same">同色 2 枚（银行≥4）</button>' +
+            (state.takeMode ? '<button class="btn btn-primary" data-act="ask-take">确认选择</button>' : '') +
+            '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>';
         } else if (state.phase === 'reserve') {
-          actionHtml =
-            '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>' +
-            '<span class="sg-tip">点击上方一张明牌进行预留（含 1 枚黄金）</span>';
+          actionHtml = '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>' +
+            '<span class="sg-tip">点一张明牌预定（得 1 枚黄金）</span>';
+        } else if (state.phase === 'discard') {
+          actionHtml = '<button class="btn btn-primary" data-act="discard-done" ' + (state.discardLeft > 0 ? 'disabled' : '') + '>完成丢弃</button>' +
+            '<span class="sg-tip">还需丢弃 ' + state.discardLeft + ' 枚</span>';
         }
-      } else {
+      } else if (!ended) {
         actionHtml = '<span class="sg-tip">电脑思考中…</span>';
+      }
+
+      let confirmHtml = '';
+      if (state.pending) {
+        const p = state.pending;
+        let desc = '';
+        if (p.type === 'buy') desc = '确认花宝石购买这张 <b>' + p.card.points + ' 分</b>发展卡？';
+        else if (p.type === 'reserve') desc = '确认预定这张 <b>' + p.card.points + ' 分</b>发展卡？将获得 1 枚黄金。';
+        else if (p.type === 'take') desc = '确认拿取 <b>' + p.keys.map(k => GEM_MAP[k].name + '×' + p.countEach).join('、') + '</b>？';
+        confirmHtml = '<div class="sg-confirm"><span>⚠️ ' + desc + '</span>' +
+          '<div><button class="btn btn-ghost btn-sm" data-act="confirm-no">取消</button>' +
+          '<button class="btn btn-primary btn-sm" data-act="confirm-yes">确认执行</button></div></div>';
+      }
+
+      let discardHtml = '';
+      if (state.phase === 'discard') {
+        const chips = GEM_KEYS.filter(k => player.gems[k] > 0).map(k =>
+          '<button class="sg-discard-chip" data-act="discard-gem" data-gem="' + k + '" title="点击丢弃 1 枚' + GEM_MAP[k].name + '">' +
+          gemSvg(k) + '<b>' + player.gems[k] + '</b></button>').join('');
+        discardHtml = '<div class="sg-discard-zone"><div class="panel-title">🗑️ 选择要丢弃的宝石（当前 ' + gemTotal(player.gems) + '/10）</div>' +
+          '<div class="sg-discard-chips">' + chips + '</div></div>';
       }
 
       const logHtml = state.log.slice(0, 4).map(l => '<div class="sg-log-line">' + esc(l) + '</div>').join('');
@@ -401,38 +539,51 @@
       root.innerHTML =
         '<div class="sg-game">' +
           '<div class="sg-scorebar">' +
-            '<div class="sg-score-side"><span class="sg-who">🤖 电脑</span><span class="sg-score-num">' + ai.score + '</span></div>' +
+            '<div class="sg-score-side"><span class="sg-who">🤖 电脑</span><span class="sg-score-num">' + ai.score + '</span>' +
+              '<span class="sg-noble-mini">' + (ai.nobles.length ? '👑×' + ai.nobles.length : '') + ' · 卡×' + ai.cards.length + '</span></div>' +
             '<div class="sg-score-mid"><div class="sg-target">先到 ' + targetScore + ' 分获胜</div><div class="sg-vs">VS</div></div>' +
-            '<div class="sg-score-side sg-score-me"><span class="sg-who">😎 ' + esc(playerName) + '</span><span class="sg-score-num">' + player.score + '</span></div>' +
+            '<div class="sg-score-side sg-score-me"><span class="sg-who">😎 ' + esc(playerName) + '</span><span class="sg-score-num">' + player.score + '</span>' +
+              '<span class="sg-noble-mini">' + (player.nobles.length ? '👑×' + player.nobles.length : '') + ' · 卡×' + player.cards.length + '</span></div>' +
+          '</div>' +
+
+          '<div class="sg-section sg-noble-section">' +
+            '<div class="sg-section-title">👑 贵族卡 <span class="sg-sub">本局 3 张 · 满足条件自动获得 +3 分</span></div>' +
+            '<div class="sg-nobles">' + nobleHtml + '</div>' +
           '</div>' +
 
           '<div class="sg-section sg-bank-section">' +
-            '<div class="sg-section-title">宝石堆 <span class="sg-sub">点「拿宝石」后选择</span></div>' +
+            '<div class="sg-section-title">宝石堆 <span class="sg-sub">五宝石各 4 · 黄金 5</span></div>' +
             '<div class="sg-bank">' + bankGems + '</div>' +
           '</div>' +
 
-          '<div class="sg-section sg-market-section">' +
-            '<div class="sg-section-title">明牌市场 <span class="sg-sub">点击购买 · 亮框=买得起</span></div>' +
-            '<div class="sg-market">' + marketHtml + '</div>' +
+          '<div class="sg-section sg-tier-section">' +
+            '<div class="sg-section-title">发展卡市场 <span class="sg-sub">三级牌库 · 每级翻 4 张 · 点卡购买</span></div>' +
+            '<div class="sg-tiers">' + tierHtml + '</div>' +
           '</div>' +
 
           '<div class="sg-actionbar">' + actionHtml + '</div>' +
+          confirmHtml +
           '<div class="sg-message">' + esc(state.message) + '</div>' +
+          discardHtml +
 
           '<div class="sg-panels">' +
             '<div class="sg-panel">' +
-              '<div class="sg-panel-title">我的宝石</div>' +
+              '<div class="sg-panel-title">我的宝石 (' + gemTotal(player.gems) + '/10)</div>' +
               '<div class="sg-gems">' + gemRow(player.gems, true) + '</div>' +
-              '<div class="sg-panel-title">我的卡牌 (' + player.cards.length + ') · 折扣</div>' +
+              '<div class="sg-panel-title">我的发展卡 (' + player.cards.length + ') · 折扣</div>' +
               '<div class="sg-discounts">' + discountChips('player') + '</div>' +
+              '<div class="sg-panel-title">我的贵族卡 (' + player.nobles.length + ')</div>' +
+              '<div class="sg-nobles sg-nobles-small">' + (myNobleHtml || '<span class="sg-empty-hint">暂无</span>') + '</div>' +
               '<div class="sg-panel-title">预留牌 (' + player.reserved.length + '/3)</div>' +
               '<div class="sg-reserved">' + reservedHtml + '</div>' +
             '</div>' +
             '<div class="sg-panel sg-panel-ai">' +
-              '<div class="sg-panel-title">电脑状态</div>' +
+              '<div class="sg-panel-title">电脑状态（宝石 ' + gemTotal(ai.gems) + '/10）</div>' +
               '<div class="sg-gems">' + gemRow(ai.gems, false) + '</div>' +
-              '<div class="sg-panel-title">电脑卡牌 (' + ai.cards.length + ') · 折扣</div>' +
+              '<div class="sg-panel-title">电脑发展卡 (' + ai.cards.length + ') · 折扣</div>' +
               '<div class="sg-discounts">' + discountChips('ai') + '</div>' +
+              '<div class="sg-panel-title">电脑贵族卡 (' + ai.nobles.length + ')</div>' +
+              '<div class="sg-nobles sg-nobles-small">' + (aiNobleHtml || '<span class="sg-empty-hint">暂无</span>') + '</div>' +
               '<div class="sg-panel-title">对局动态</div>' +
               '<div class="sg-log">' + (logHtml || '<div class="sg-log-line">对局开始</div>') + '</div>' +
             '</div>' +
@@ -447,72 +598,115 @@
       const parts = COLOR_KEYS.filter(k => d[k] > 0).map(k => gemChip(k, '−' + d[k]));
       return parts.length ? parts.join('') : '<span class="sg-empty-hint">暂无折扣</span>';
     }
-
     function esc(s) {
       return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
+    /* ---------- 事件绑定 ---------- */
     function bindEvents() {
       root.querySelectorAll('[data-act]').forEach(el => {
         el.onclick = function () {
-          if (state.turn !== 'player' || ended) return;
+          if (ended) return;
           const act = el.getAttribute('data-act');
-          if (act === 'phase-take') {
-            state.phase = 'take'; state.takeSel = [];
-            state.message = '选择要拿的宝石（1–3 个不同颜色）';
-            render();
-          } else if (act === 'phase-reserve') {
-            if (state.player.reserved.length >= 3) { state.message = '预留牌已达上限（3 张）'; render(); return; }
-            state.phase = 'reserve';
-            state.message = '点击一张明牌预留它';
-            render();
-          } else if (act === 'cancel-phase') {
-            state.phase = 'normal'; state.takeSel = [];
-            state.message = '你的回合：拿宝石 / 买卡 / 预留卡牌';
-            render();
-          } else if (act === 'take') {
-            const k = el.getAttribute('data-gem');
-            if (state.bank[k] <= 0) return;
-            const i = state.takeSel.indexOf(k);
-            if (i >= 0) state.takeSel.splice(i, 1);
-            else if (state.takeSel.length < 3) state.takeSel.push(k);
-            render();
-          } else if (act === 'confirm-take') {
-            if (!state.takeSel.length) { state.message = '请至少选择 1 个宝石'; render(); return; }
-            takeGems('player', state.takeSel);
-            addLog('你拿走了 ' + state.takeSel.map(k => GEM_MAP[k].name).join('、'));
-            state.phase = 'normal'; state.takeSel = [];
-            state.message = '已拿取宝石，轮到电脑';
-            endTurn();
-          } else if (act === 'buy-market') {
-            const idx = parseInt(el.getAttribute('data-idx'), 10);
-            const card = state.market[idx];
-            if (!card || !canAfford('player', card)) { state.message = '宝石不够，买不起这张牌'; render(); return; }
-            if (state.phase === 'reserve') {
-              if (reserveCard('player', card, false)) {
-                addLog('你预留了一张 ' + card.points + ' 分卡');
-                state.message = '预留成功，轮到电脑';
-                state.phase = 'normal';
-                endTurn();
+
+          // 二次确认：确认 / 取消（不需要轮到玩家也能点）
+          if (act === 'confirm-yes') {
+            const p = state.pending;
+            if (!p) return;
+            state.pending = null;
+            if (p.type === 'buy') {
+              const ok = buyCard('player', p.card, p.from === 'reserved');
+              if (ok) {
+                addLog('你买下一张 ' + p.card.points + ' 分卡');
+                state.message = '购买成功，轮到电脑';
+                afterPlayerAction();
               }
+            } else if (p.type === 'reserve') {
+              if (reserveCard('player', p.card)) {
+                addLog('你预定了一张 ' + p.card.points + ' 分卡并获得 1 枚黄金');
+                state.message = '预定成功，轮到电脑';
+                state.phase = 'normal';
+                afterPlayerAction();
+              }
+            } else if (p.type === 'take') {
+              takeGems('player', p.keys, p.countEach);
+              addLog('你拿走了 ' + p.keys.map(k => GEM_MAP[k].name + '×' + p.countEach).join('、'));
+              state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+              state.message = '已拿取宝石，轮到电脑';
+              afterPlayerAction();
+            }
+            return;
+          }
+          if (act === 'confirm-no') { state.pending = null; render(); return; }
+
+          if (state.turn !== 'player' || state.pending) return;
+
+          if (act === 'phase-take') {
+            state.phase = 'take'; state.takeMode = null; state.takeSel = [];
+            state.message = '选择取宝石方式'; render();
+          } else if (act === 'phase-reserve') {
+            if (state.player.reserved.length >= 3) { state.message = '预定已达上限（3 张）'; render(); return; }
+            state.phase = 'reserve'; state.message = '点击一张明牌预定它'; render();
+          } else if (act === 'mode-diff') {
+            state.takeMode = 'diff'; state.takeSel = []; state.message = '点选 3 种不同颜色的宝石'; render();
+          } else if (act === 'mode-same') {
+            state.takeMode = 'same'; state.takeSel = []; state.message = '点选 1 种银行≥4 的宝石（将拿 2 枚）'; render();
+          } else if (act === 'cancel-phase') {
+            state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+            state.message = '你的回合：取宝石 / 购买发展卡 / 预定发展卡'; render();
+          } else if (act === 'take') {
+            if (state.phase !== 'take' || !state.takeMode) return;
+            const k = el.getAttribute('data-gem');
+            if (k === 'gold') return;
+            if (state.takeMode === 'diff') {
+              if (state.bank[k] <= 0) return;
+              const i = state.takeSel.indexOf(k);
+              if (i >= 0) state.takeSel.splice(i, 1);
+              else if (state.takeSel.length < 3) state.takeSel.push(k);
+            } else {
+              if (state.bank[k] < 4) return;
+              state.takeSel = state.takeSel[0] === k ? [] : [k];
+            }
+            render();
+          } else if (act === 'ask-take') {
+            if (!state.takeSel.length) { state.message = '请先选择宝石'; render(); return; }
+            if (state.takeMode === 'diff' && state.takeSel.length !== 3) { state.message = '需选满 3 种不同颜色'; render(); return; }
+            if (state.takeMode === 'same' && state.takeSel.length !== 1) { state.message = '需选 1 种颜色'; render(); return; }
+            state.pending = { type: 'take', keys: state.takeSel.slice(), countEach: state.takeMode === 'same' ? 2 : 1 };
+            render();
+          } else if (act === 'buy-market') {
+            const t = parseInt(el.getAttribute('data-tier'), 10);
+            const idx = parseInt(el.getAttribute('data-idx'), 10);
+            const card = state.market[t][idx];
+            if (!card) return;
+            if (state.phase === 'reserve') {
+              if (state.player.reserved.length >= 3) { state.message = '预定已达上限（3 张）'; render(); return; }
+              state.pending = { type: 'reserve', card: card, from: 'market' };
+              render();
               return;
             }
             if (state.phase !== 'normal') return;
-            if (buyCard('player', card, false)) {
-              addLog('你买下一张 ' + card.points + ' 分卡');
-              state.message = '购买成功，轮到电脑';
-              endTurn();
-            }
+            if (!canAfford('player', card)) { state.message = '宝石不够，买不起这张牌'; render(); return; }
+            state.pending = { type: 'buy', card: card, from: 'market' };
+            render();
           } else if (act === 'buy-reserved') {
             if (state.phase !== 'normal') return;
             const idx = parseInt(el.getAttribute('data-idx'), 10);
             const card = state.player.reserved[idx];
-            if (!card || !canAfford('player', card)) { state.message = '宝石不够，买不起这张预留牌'; render(); return; }
-            if (buyCard('player', card, true)) {
-              addLog('你买下一张预留的 ' + card.points + ' 分卡');
-              state.message = '购买成功，轮到电脑';
-              endTurn();
+            if (!card) return;
+            if (!canAfford('player', card)) { state.message = '宝石不够，买不起这张预留牌'; render(); return; }
+            state.pending = { type: 'buy', card: card, from: 'reserved' };
+            render();
+          } else if (act === 'discard-gem') {
+            if (state.phase !== 'discard') return;
+            const k = el.getAttribute('data-gem');
+            if (player.gems[k] > 0 && state.discardLeft > 0) {
+              player.gems[k] -= 1; state.bank[k] += 1; state.discardLeft -= 1;
+              render();
             }
+          } else if (act === 'discard-done') {
+            if (state.phase !== 'discard' || state.discardLeft > 0) return;
+            endTurn();
           }
         };
       });
@@ -523,8 +717,8 @@
         root = mountEl;
         ended = false;
         state = newState();
-        drawToMarket();
-        state.message = '你的回合：拿宝石 / 买卡 / 预留卡牌';
+        fillAllMarkets();
+        state.message = '你的回合：取宝石 / 购买发展卡 / 预定发展卡';
         render();
       },
       destroy: function () { ended = true; if (root) root.innerHTML = ''; root = null; },

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>个人主页 · 脑力大世界</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>脑力大世界</span></a>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-link">首页</a>
+        <a href="puzzles.html" class="nav-link">解谜</a>
+        <a href="challenges.html" class="nav-link">脑力题目</a>
+        <a href="teams.html" class="nav-link">团队</a>
+        <a href="rank.html" class="nav-link">排行榜</a>
+      </nav>
+      <nav class="nav-actions">
+        <span id="userChip" class="user-chip hidden"></span>
+        <a id="loginLink" href="login.html" class="btn btn-ghost">登录</a>
+        <a id="registerLink" href="login.html?mode=register" class="btn btn-primary">免费注册</a>
+        <button id="logoutBtn" class="btn btn-ghost hidden">退出</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div><h1>👤 个人主页</h1><p>我的成就、成绩与积分</p></div>
+      <button id="editProfileBtn" class="btn btn-ghost hidden">✏️ 编辑资料</button>
+    </div>
+
+    <div id="profileGuest" class="panel hidden">
+      <div class="empty-state"><span class="empty-icon">🔒</span>请先<a href="login.html" style="color:var(--primary);font-weight:600"> 登录 </a>查看你的个人主页</div>
+    </div>
+
+    <div id="profileContent">
+      <!-- 头部卡片 -->
+      <section class="profile-hero panel">
+        <div class="profile-avatar" id="profileAvatar">玩</div>
+        <div class="profile-id">
+          <h2 id="profileName">玩家</h2>
+          <div class="profile-badges" id="profileBadges"></div>
+          <p class="profile-bio" id="profileBio">这个人很神秘，还没有写简介</p>
+        </div>
+        <div class="profile-score">
+          <div class="num" id="profileTotal">0</div>
+          <div class="lab">总积分</div>
+        </div>
+      </section>
+
+      <!-- 成绩统计 -->
+      <section class="section-head"><h2>📊 我的成绩</h2></section>
+      <div class="profile-stats">
+        <div class="stat-card"><div class="stat-ico ico-cyan">🧠</div><div class="stat-num" id="stBrain">0</div><div class="stat-lab">答对脑力题</div><div class="stat-sub" id="stBrainPts">0 积分</div></div>
+        <div class="stat-card"><div class="stat-ico ico-purple">🧩</div><div class="stat-num" id="stPuzzle">0</div><div class="stat-lab">解开谜题</div><div class="stat-sub">每关 10 分</div></div>
+        <div class="stat-card"><div class="stat-ico ico-amber">💡</div><div class="stat-num" id="stLightup">0</div><div class="stat-lab">点灯通关</div><div class="stat-sub">每关 10 分</div></div>
+        <div class="stat-card"><div class="stat-ico ico-green">🎴</div><div class="stat-num" id="stGame">0</div><div class="stat-lab">桌游对局</div><div class="stat-sub" id="stGamePts">0 积分</div></div>
+      </div>
+
+      <!-- 成就 -->
+      <section class="section-head" style="margin-top:36px"><h2>🏅 我的成就</h2></section>
+      <div class="panel"><div class="achievement-grid" id="achievementGrid"></div></div>
+
+      <!-- 积分明细 -->
+      <section class="section-head" style="margin-top:36px"><h2>📜 积分明细</h2></section>
+      <div class="panel"><div id="pointHistory"><div class="loading">加载中…</div></div></div>
+    </div>
+  </main>
+
+  <!-- 编辑资料弹窗 -->
+  <div id="editModal" class="modal-mask hidden">
+    <div class="modal" style="max-width:460px">
+      <button class="modal-close" id="editClose">×</button>
+      <h3>✏️ 编辑资料</h3>
+      <div class="form-row" style="margin-top:16px">
+        <label>个人简介</label>
+        <textarea id="editBio" maxlength="200" placeholder="介绍一下自己吧（最多 200 字）" style="min-height:100px"></textarea>
+      </div>
+      <div id="editResult"></div>
+      <div class="form-foot" style="margin-top:16px;justify-content:flex-end">
+        <button class="btn btn-ghost" id="editCancel">取消</button>
+        <button class="btn btn-primary" id="editSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer"><div class="footer-bottom">脑力大世界 · 前端 GitHub Pages + 后端 Supabase · © 2026</div></footer>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/vendor/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/profile.js"></script>
+</body>
+</html>

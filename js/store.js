@@ -1,5 +1,5 @@
 /* ============================================================
- * 谜题乐园 · 数据层
+ * 脑力大世界 · 数据层
  * 统一封装 Supabase 与演示模式（localStorage）。
  * 页面逻辑只调用这里的方法，不关心底层是真实数据库还是本地存储。
  * ============================================================ */
@@ -134,7 +134,7 @@ async function fetchPuzzles() {
   // 不查询 answer 列，防止前端拿到答案
   const { data, error } = await supabaseClient
     .from('puzzles')
-    .select('id, creator_id, title, description, content, image_url, difficulty, category, created_at')
+    .select('id, creator_id, title, description, content, image_url, html_code, difficulty, category, created_at')
     .order('created_at', { ascending: false });
   if (error) throw error;
   // 补上作者名（从 profiles）
@@ -154,6 +154,7 @@ async function addPuzzle(fields, user) {
   const { data, error } = await supabaseClient.from('puzzles').insert({
     creator_id: user.id, title: fields.title, description: fields.description || '',
     content: fields.content, image_url: fields.image_url || null,
+    html_code: fields.html_code || null,
     answer: fields.answer, difficulty: fields.difficulty, category: fields.category,
   }).select().single();
   if (error) throw error; return data;
@@ -344,7 +345,7 @@ async function getMyProfile() {
     lsSet(K.PROFILES, profiles);
     return profiles[user.id];
   }
-  const { data } = await supabaseClient.from('profiles').select('id, username, role, is_banned, created_at').eq('id', user.id).maybeSingle();
+  const { data } = await supabaseClient.from('profiles').select('id, username, role, is_banned, bio, created_at').eq('id', user.id).maybeSingle();
   return data || null;
 }
 
@@ -382,12 +383,15 @@ async function fetchLightupPuzzles() {
     seedDemo();
     if (!localStorage.getItem(K.LIGHTUP)) {
       lsSet(K.LIGHTUP, [
-        { id: 'l1', title: '点灯入门 · 5×5', description: '放灯泡照亮所有白格，灯泡之间不能互相照到。', difficulty: 'easy', size: 5, points: 10,
-          grid: [['w','w','b','w','w'],['w','b','w','w','w'],['b','w','w','w','b'],['w','w','w','b','w'],['w','w','b','w','w']] },
-        { id: 'l2', title: '数字挑战 · 5×5', description: '数字黑格表示四周相邻的灯泡数量。', difficulty: 'medium', size: 5, points: 20,
-          grid: [['w','w','w','w','w'],['w',{n:2},'w','b','w'],['w','w','w','w','w'],['b','w',{n:1},'w','w'],['w','w','w','w','b']] },
-        { id: 'l3', title: '进阶棋阵 · 6×6', description: '更大棋盘，综合照亮、阻挡与数字约束。', difficulty: 'hard', size: 6, points: 30,
-          grid: [['w','w','b','w','w','w'],['w','w','w',{n:2},'w','w'],['b','w','w','w','w','b'],['w','w','w','w','w','w'],['w',{n:1},'w','w','b','w'],['w','w','w','w','w','w']] },
+        { id: 'l1', number: 1, title: '点灯入门 ①', description: '先点亮所有白格，灯泡之间不能互相照到。', difficulty: 'easy', size: 5, points: 10, grid: [['w','w','w','w',{n:2}],['w','w','w','w','w'],['b','w','b','w','w'],['b','w','w','w','b'],[{n:1},'w','w','w','w']] },
+        { id: 'l2', number: 2, title: '点灯入门 ②', description: '注意数字黑格周围的灯泡数量。', difficulty: 'easy', size: 5, points: 10, grid: [[{n:0},{n:1},{n:1},'w','w'],['w','w','w','w','w'],['b','w','w','w','w'],['b','w',{n:0},'w','w'],['w','w','w','w','w']] },
+        { id: 'l3', number: 3, title: '点灯入门 ③', description: '结合数字推理，找到唯一解。', difficulty: 'easy', size: 5, points: 10, grid: [['b','w','w',{n:1},'w'],['w','w','w','w','w'],['w',{n:0},'w','w',{n:3}],['w','w','w','w','w'],['w','w','w','w','w']] },
+        { id: 'l4', number: 4, title: '数字挑战 ④', description: '更大的棋盘，数字约束更多。', difficulty: 'medium', size: 6, points: 20, grid: [['w','w','w','w','w','w'],[{n:1},'w','w','w','w',{n:0}],['w',{n:2},{n:1},'w','w','w'],['w','w','w','w','w','b'],['w','w',{n:0},'w','w','b'],['w','w','w','w','w',{n:1}]] },
+        { id: 'l5', number: 5, title: '数字挑战 ⑤', description: '综合照亮与数字推理。', difficulty: 'medium', size: 6, points: 20, grid: [[{n:0},{n:0},'w','w',{n:0},{n:0}],['b','w','w','w','w','w'],['w',{n:2},'w','w','w','w'],[{n:2},'w','w','w','w',{n:2}],['w','b','w','w','w','w'],['b','w','w','w','w','w']] },
+        { id: 'l6', number: 6, title: '数字挑战 ⑥', description: '留意行列之间的阻挡关系。', difficulty: 'medium', size: 6, points: 20, grid: [['w',{n:2},'w','w',{n:0},'w'],['w','w','w','w','w','w'],['w','w','w','w','w','w'],['w','w','w','b','w','w'],['w',{n:2},'w','w','b','w'],['w','w','w',{n:0},'w','w']] },
+        { id: 'l7', number: 7, title: '进阶棋阵 ⑦', description: '高难度：多数字组合推理。', difficulty: 'hard', size: 6, points: 30, grid: [['w','b',{n:1},'w','w','w'],['b','w',{n:1},'w','w','w'],[{n:1},'w','w','w','w','w'],['w','w',{n:1},'w','w','w'],['b','w',{n:0},'w',{n:2},'w'],['w','w','w','w','w',{n:1}]] },
+        { id: 'l8', number: 8, title: '进阶棋阵 ⑧', description: '高难度：谨慎放置每一盏灯。', difficulty: 'hard', size: 6, points: 30, grid: [['w',{n:2},'w','w','w','w'],['w','w',{n:1},{n:0},{n:1},{n:1}],['w','w','w','b',{n:1},'w'],['w','w','w',{n:1},'w','w'],['w','w','w','w','w','w'],['w','w','w','w','w','b']] },
+        { id: 'l9', number: 9, title: '大师棋阵 ⑨', description: '最高难度：综合运用所有规则。', difficulty: 'hard', size: 6, points: 30, grid: [[{n:0},'w',{n:0},{n:1},'w',{n:1}],['w','w',{n:0},{n:0},'w','b'],['w','w','w',{n:0},'w','w'],[{n:2},'w','w','w','w','w'],[{n:0},{n:2},{n:0},'w','w','w'],['w','w','w','w','w','b']] }
       ]);
     }
     return lsGet(K.LIGHTUP, []);
@@ -744,4 +748,207 @@ async function fetchGameHistory(teamId, limit) {
   const ids = sessions.map(s => s.id);
   const { data: scores } = await supabaseClient.from('game_scores').select('session_id, user_id, score, rank, is_winner').in('session_id', ids);
   return sessions.map(s => ({ ...s, scores: (scores || []).filter(sc => sc.session_id === s.id) }));
+}
+
+/* ============================================================
+ * 全局排行榜：分榜 + 总榜
+ * 返回统一结构 [{ user_id, username, value, extra }]
+ * ============================================================ */
+
+/** 昵称映射（取所有已知用户） */
+async function allUserNames() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const profiles = lsGet(K.PROFILES, {});
+    const names = lsGet('ph_demo_names', {});
+    const me = lsGet(K.USER, null);
+    const map = {};
+    Object.keys(profiles).forEach(id => map[id] = profiles[id].username || '玩家');
+    Object.keys(names).forEach(id => { if (!map[id]) map[id] = names[id]; });
+    if (me) map[me.id] = (profiles[me.id] && profiles[me.id].username) || userName(me);
+    return map;
+  }
+  const { data } = await supabaseClient.from('profiles').select('id, username');
+  const map = {}; (data || []).forEach(p => map[p.id] = p.username);
+  return map;
+}
+
+/** 解谜榜：按解开谜题数排名 */
+async function fetchPuzzleRank() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const solves = lsGet(K.SOLVES, []);
+    const names = await allUserNames();
+    const map = {};
+    solves.filter(s => s.is_solved).forEach(s => {
+      const r = map[s.user_id] || { user_id: s.user_id, username: names[s.user_id] || '玩家', value: 0, extra: 0 };
+      r.value += 1; r.extra += 1; map[s.user_id] = r;
+    });
+    return Object.values(map).sort((a, b) => b.value - a.value);
+  }
+  const { data } = await supabaseClient.from('puzzle_solves').select('user_id, is_solved, attempts');
+  const names = await allUserNames();
+  const map = {};
+  (data || []).filter(s => s.is_solved).forEach(s => {
+    const r = map[s.user_id] || { user_id: s.user_id, username: names[s.user_id] || '玩家', value: 0, extra: 0 };
+    r.value += 1; r.extra += 1; map[s.user_id] = r;
+  });
+  return Object.values(map).sort((a, b) => b.value - a.value);
+}
+
+/** 脑力题榜：按累计得分排名 */
+async function fetchChallengeRank() {
+  const rows = await fetchLeaderboard();
+  return rows.map(r => ({ user_id: r.user_id, username: r.username, value: r.total_points || 0, extra: r.solved_count || 0 }));
+}
+
+/** 点灯榜：按通关关卡数排名（同数比总步数少者靠前） */
+async function fetchLightupRank() {
+  if (IS_DEMO_MODE) {
+    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
+    const names = await allUserNames();
+    const map = {};
+    arr.filter(a => a.is_solved).forEach(a => {
+      const r = map[a.user_id] || { user_id: a.user_id, username: names[a.user_id] || '玩家', value: 0, extra: 0 };
+      r.value += 1; r.extra += (a.moves || 0); map[a.user_id] = r;
+    });
+    return Object.values(map).sort((a, b) => b.value - a.value || a.extra - b.extra);
+  }
+  const { data } = await supabaseClient.from('lightup_attempts').select('user_id, moves, is_solved');
+  const names = await allUserNames();
+  const map = {};
+  (data || []).filter(a => a.is_solved).forEach(a => {
+    const r = map[a.user_id] || { user_id: a.user_id, username: names[a.user_id] || '玩家', value: 0, extra: 0 };
+    r.value += 1; r.extra += (a.moves || 0); map[a.user_id] = r;
+  });
+  return Object.values(map).sort((a, b) => b.value - a.value || a.extra - b.extra);
+}
+
+/** 团队榜：按团队总积分排名（队长代表团队） */
+async function fetchTeamRank() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const teams = lsGet(K.TEAMS, []);
+    const points = lsGet(K.POINTS, []);
+    return teams.map(t => ({
+      user_id: t.creator_id,
+      username: t.name,
+      value: points.filter(p => p.team_id === t.id).reduce((s, p) => s + (p.points || 0), 0),
+      extra: 0, isTeam: true,
+    })).sort((a, b) => b.value - a.value);
+  }
+  const { data: teams } = await supabaseClient.from('teams').select('id, name, creator_id');
+  const { data: pts } = await supabaseClient.from('point_events').select('team_id, points');
+  return (teams || []).map(t => ({
+    user_id: t.creator_id,
+    username: t.name,
+    value: (pts || []).filter(p => p.team_id === t.id).reduce((s, p) => s + (p.points || 0), 0),
+    extra: 0, isTeam: true,
+  })).sort((a, b) => b.value - a.value);
+}
+
+/** 总榜：脑力题积分 + 解谜数×10 + 点灯数×10 + 桌游/团队积分 */
+async function fetchGlobalRank() {
+  const names = await allUserNames();
+  const [ch, puzzles, lightup, points] = await Promise.all([
+    fetchLeaderboard().catch(() => []),
+    (async () => {
+      if (IS_DEMO_MODE) return lsGet(K.SOLVES, []).filter(s => s.is_solved);
+      const { data } = await supabaseClient.from('puzzle_solves').select('user_id, is_solved');
+      return (data || []).filter(s => s.is_solved);
+    })(),
+    (async () => {
+      if (IS_DEMO_MODE) return lsGet(K.LIGHTUP_ATTEMPTS, []).filter(a => a.is_solved);
+      const { data } = await supabaseClient.from('lightup_attempts').select('user_id, is_solved');
+      return (data || []).filter(a => a.is_solved);
+    })(),
+    (async () => {
+      if (IS_DEMO_MODE) return lsGet(K.POINTS, []);
+      const { data } = await supabaseClient.from('point_events').select('user_id, points');
+      return data || [];
+    })(),
+  ]);
+  const map = {};
+  const ensure = (id) => {
+    if (!map[id]) map[id] = { user_id: id, username: names[id] || '玩家', brain: 0, puzzle: 0, lightup: 0, game: 0, value: 0 };
+    return map[id];
+  };
+  ch.forEach(r => { ensure(r.user_id).brain += r.total_points || 0; });
+  puzzles.forEach(s => { ensure(s.user_id).puzzle += 1; });
+  lightup.forEach(a => { ensure(a.user_id).lightup += 1; });
+  points.forEach(p => { ensure(p.user_id).game += p.points || 0; });
+  Object.values(map).forEach(r => { r.value = r.brain + r.puzzle * 10 + r.lightup * 10 + r.game; });
+  return Object.values(map).sort((a, b) => b.value - a.value);
+}
+
+/** 我的总览数据（个人主页用） */
+async function fetchMyOverview(userId) {
+  const names = await allUserNames();
+  const [brain, puzzles, lightup, points, profile] = await Promise.all([
+    fetchMyAttempts(userId).catch(() => ({})),
+    fetchMySolves(userId).catch(() => ({})),
+    fetchMyLightup(userId).catch(() => ({})),
+    fetchMyPointEvents(userId).catch(() => []),
+    (async () => {
+      if (IS_DEMO_MODE) { const p = lsGet(K.PROFILES, {}); return p[userId] || null; }
+      const { data } = await supabaseClient.from('profiles').select('*').eq('id', userId).maybeSingle();
+      return data || null;
+    })(),
+  ]);
+  const brainSolved = Object.values(brain).filter(a => a.solved).length;
+  const brainPoints = Object.values(brain).reduce((s, a) => s + (a.earned || 0), 0);
+  const puzzleSolved = Object.values(puzzles).filter(s => s.is_solved).length;
+  const lightupSolved = Object.keys(lightup).filter(k => lightup[k] && lightup[k].is_solved).length;
+  const gamePoints = points.reduce((s, p) => s + (p.points || 0), 0);
+  return {
+    profile: profile || { username: names[userId] || '玩家', bio: '', role: 'member' },
+    username: (profile && profile.username) || names[userId] || '玩家',
+    bio: (profile && profile.bio) || '',
+    brainSolved, brainPoints, puzzleSolved, lightupSolved,
+    gameCount: points.length, gamePoints,
+    totalPoints: brainPoints + puzzleSolved * 10 + lightupSolved * 10 + gamePoints,
+    pointEvents: points,
+  };
+}
+
+/** 更新个人简介 */
+async function updateBio(userId, bio) {
+  bio = String(bio || '').trim();
+  if (bio.length > 200) throw new Error('简介最多 200 个字');
+  if (IS_DEMO_MODE) {
+    const profiles = lsGet(K.PROFILES, {});
+    profiles[userId] = profiles[userId] || { id: userId, role: 'member', is_banned: false };
+    profiles[userId].bio = bio;
+    lsSet(K.PROFILES, profiles);
+    return bio;
+  }
+  const { error } = await supabaseClient.from('profiles').update({ bio }).eq('id', userId);
+  if (error) throw error;
+  return bio;
+}
+
+/* ============================================================
+ * 图片上传（Supabase Storage / 演示模式 base64）
+ * ============================================================ */
+/** 上传谜题配图，返回可访问 URL */
+async function uploadPuzzleImage(file) {
+  if (!file) throw new Error('请选择图片');
+  if (file.size > 5 * 1024 * 1024) throw new Error('图片不能超过 5MB');
+  if (IS_DEMO_MODE) {
+    // 演示模式：转 base64 dataURL 存本地
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('图片读取失败'));
+      reader.readAsDataURL(file);
+    });
+  }
+  const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const path = 'puzzle-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+  const { error } = await supabaseClient.storage
+    .from(SUPABASE_CONFIG.bucket)
+    .upload(path, file, { contentType: file.type, upsert: false });
+  if (error) throw error;
+  const { data } = supabaseClient.storage.from(SUPABASE_CONFIG.bucket).getPublicUrl(path);
+  return data.publicUrl;
 }

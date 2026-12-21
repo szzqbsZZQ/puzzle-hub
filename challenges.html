@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>脑力题目 · 谜题乐园</title>
+  <title>脑力题目 · 脑力大世界</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="navbar">
     <div class="nav-inner">
-      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>谜题乐园</span></a>
+      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>脑力大世界</span></a>
       <nav class="nav-links">
         <a href="index.html" class="nav-link">首页</a>
         <a href="puzzles.html" class="nav-link">解谜</a>
         <a href="challenges.html" class="nav-link active">脑力题目</a>
         <a href="teams.html" class="nav-link">团队</a>
+        <a href="rank.html" class="nav-link">排行榜</a>
       </nav>
       <nav class="nav-actions">
         <span id="userChip" class="user-chip hidden"></span>
@@ -56,11 +57,16 @@
     <!-- 点灯游戏视图 -->
     <section id="viewLightup" class="hidden">
       <div class="lightup-layout">
-        <div class="panel">
+        <div class="panel lu-sidebar">
           <div class="panel-title">💡 选择关卡</div>
+          <div class="lu-jump">
+            <input id="luJumpInput" type="number" min="1" max="9" placeholder="输入编号" />
+            <button id="luJumpBtn" class="btn btn-primary btn-sm">跳转</button>
+          </div>
+          <p class="lu-jump-hint">输入关卡编号快速选择（1–9）</p>
           <div id="lightupList"><div class="loading">加载中…</div></div>
         </div>
-        <div class="panel">
+        <div class="panel lu-main">
           <div class="panel-title">🎮 游戏棋盘 <span id="lightupMoves" class="idea-count" style="margin-left:auto"></span></div>
           <div id="lightupBoard"><div class="loading">先选择一个关卡</div></div>
           <div id="lightupResult"></div>
@@ -77,7 +83,7 @@
     </section>
   </main>
 
-  <footer class="footer"><div class="footer-bottom">谜题乐园 · 前端 GitHub Pages + 后端 Supabase · © 2026</div></footer>
+  <footer class="footer"><div class="footer-bottom">脑力大世界 · 前端 GitHub Pages + 后端 Supabase · © 2026</div></footer>
   <div id="toast" class="toast hidden"></div>
 
   <!-- 答题弹窗 -->

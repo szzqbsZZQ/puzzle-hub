@@ -8,7 +8,7 @@ function setMode(next) {
   $('tabLogin').classList.toggle('active', isLogin);
   $('tabRegister').classList.toggle('active', !isLogin);
   $('authTitle').textContent = isLogin ? '欢迎回来' : '创建账号';
-  $('authSubtitle').textContent = isLogin ? '登录以继续你的脑力之旅' : '加入谜题乐园，开始挑战';
+  $('authSubtitle').textContent = isLogin ? '登录以继续你的脑力之旅' : '加入脑力大世界，开始挑战';
   $('authSubmit').textContent = isLogin ? '登录' : '注册';
   $('authHint').innerHTML = isLogin
     ? '还没有账号？<a href="?mode=register" id="switchLink">免费注册</a>'

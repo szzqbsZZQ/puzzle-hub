@@ -15,6 +15,8 @@ async function loadLightupList() {
   const box = $('lightupList');
   try {
     lightupList = await fetchLightupPuzzles();
+    // 按编号排序（无编号的排后面）
+    lightupList.sort((a, b) => (a.number || 999) - (b.number || 999));
     if (!lightupList.length) {
       box.innerHTML = `<div class="empty-state">还没有点灯关卡</div>`;
       return;
@@ -22,7 +24,9 @@ async function loadLightupList() {
     const my = await fetchMyLightup(currentUser ? currentUser.id : null);
     box.innerHTML = lightupList.map(l => {
       const done = my[l.id];
-      return `<div class="lu-level ${done ? 'lu-done' : ''}" data-id="${l.id}">
+      const num = l.number || '—';
+      return `<div class="lu-level ${done ? 'lu-done' : ''}" data-id="${l.id}" data-number="${l.number || ''}">
+        <span class="lu-num">${num}</span>
         <div class="lu-level-info">
           <strong>${escapeHtml(l.title)}</strong>
           <div class="lu-level-meta">
@@ -37,9 +41,27 @@ async function loadLightupList() {
     box.querySelectorAll('.lu-level').forEach(el => {
       el.onclick = () => selectLightup(el.getAttribute('data-id'));
     });
+    // 更新编号跳转输入框上限
+    const jump = $('luJumpInput');
+    const maxNum = Math.max.apply(null, lightupList.map(l => l.number || 0).concat([1]));
+    if (jump) jump.max = maxNum;
   } catch (e) {
     box.innerHTML = `<div class="empty-state">加载失败：${escapeHtml(e.message || e)}</div>`;
   }
+}
+
+/** 按编号跳转到关卡 */
+function jumpToLightup() {
+  const input = $('luJumpInput');
+  const num = parseInt(input && input.value, 10);
+  if (!num || isNaN(num)) { showToast('请输入有效的关卡编号'); return; }
+  const lv = lightupList.find(x => x.number === num);
+  if (!lv) { showToast('没有编号 ' + num + ' 的关卡'); return; }
+  selectLightup(lv.id);
+  // 滚动到棋盘
+  const board = $('lightupBoard');
+  if (board && board.scrollIntoView) board.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast('已跳转到关卡 ' + num);
 }
 
 /** 选择关卡，渲染棋盘 */
@@ -136,4 +158,8 @@ async function checkLightup() {
 /** 初始化点灯模块（由 challenges.js 调用） */
 function initLightup() {
   loadLightupList();
+  const btn = $('luJumpBtn');
+  const input = $('luJumpInput');
+  if (btn) btn.onclick = jumpToLightup;
+  if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') jumpToLightup(); });
 }

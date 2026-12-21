@@ -9,6 +9,46 @@ const $ = (id) => document.getElementById(id);
 let currentUser = null;
 let currentProfile = null;
 
+/* ============================================================
+ * 开屏特效：每个会话只播放一次（sessionStorage），可点击跳过
+ * ============================================================ */
+(function playSplash() {
+  try {
+    if (sessionStorage.getItem('ph_splash_played') === '1') return;
+  } catch (e) { /* 隐私模式下忽略 */ }
+  // 生成星空粒子
+  let stars = '';
+  for (let i = 0; i < 36; i++) {
+    const left = (Math.random() * 100).toFixed(1);
+    const top = (Math.random() * 100).toFixed(1);
+    const delay = (Math.random() * 2.4).toFixed(2);
+    const size = (2 + Math.random() * 2).toFixed(1);
+    stars += `<span class="splash-star" style="left:${left}%;top:${top}%;width:${size}px;height:${size}px;animation-delay:${delay}s"></span>`;
+  }
+  const splash = document.createElement('div');
+  splash.className = 'splash';
+  splash.innerHTML =
+    '<div class="splash-stars">' + stars + '</div>' +
+    '<div class="splash-ring"></div><div class="splash-ring r2"></div>' +
+    '<div class="splash-logo">✦</div>' +
+    '<div class="splash-title"><span class="welcome">欢迎来到</span><span class="brand">脑力大世界</span></div>' +
+    '<div class="splash-by"><b>SFT 团队</b> 出品</div>' +
+    '<div class="splash-bar"><i></i></div>' +
+    '<div class="splash-skip">点击任意处跳过</div>';
+  (document.body || document.documentElement).appendChild(splash);
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    splash.classList.add('hide');
+    try { sessionStorage.setItem('ph_splash_played', '1'); } catch (e) {}
+    setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 750);
+  };
+  splash.addEventListener('click', close);
+  splash.addEventListener('touchstart', close, { passive: true });
+  setTimeout(close, 3200);
+})();
+
 function showToast(msg) {
   const toast = $('toast');
   if (!toast) return;
@@ -110,6 +150,7 @@ function buildUserMenu(loggedIn) {
     ? `<a href="admin.html" class="user-menu-item">🛡️ 管理后台</a>` : '';
   menu.innerHTML = `
     <div class="user-menu-head">${escapeHtml((currentProfile && currentProfile.username) || userName(currentUser))}</div>
+    <a href="profile.html" class="user-menu-item">👤 个人主页</a>
     <button class="user-menu-item" id="menuRename">✏️ 修改昵称</button>
     ${adminLinks}
     <button class="user-menu-item" id="menuLogout">🚪 退出登录</button>
