@@ -363,14 +363,16 @@ a { color: inherit; text-decoration: none; }
 .sg-section-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
 .sg-sub { font-size: 11px; font-weight: 400; color: var(--text-muted); margin-left: 6px; }
 .sg-bank { display: flex; gap: 10px; flex-wrap: wrap; }
-.sg-gem { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; border: 2px solid; font-size: 11px; box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
-.sg-gem-glyph { font-size: 18px; line-height: 1; }
-.sg-gem b { position: absolute; bottom: -3px; right: -4px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 10px; min-width: 17px; height: 17px; display: flex; align-items: center; justify-content: center; padding: 0 3px; }
-.sg-bank-gem { cursor: default; transition: transform 0.15s, box-shadow 0.15s; }
+.sg-gem { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex-shrink: 0; }
+.sg-gem-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 3px rgba(15,23,42,0.22)); transition: filter 0.15s; }
+.sg-gem b { position: absolute; bottom: -4px; right: -5px; background: #fff; border: 1px solid var(--border); border-radius: 10px; font-size: 10px; font-weight: 800; color: var(--text); min-width: 17px; height: 17px; display: flex; align-items: center; justify-content: center; padding: 0 3px; box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+.sg-bank-gem { cursor: default; transition: transform 0.15s; background: none; border: none; padding: 0; }
 .sg-bank-gem.sg-pickable { cursor: pointer; }
 .sg-bank-gem.sg-pickable:hover { transform: translateY(-3px); }
-.sg-bank-gem.sg-selected { transform: translateY(-5px); box-shadow: 0 0 0 3px var(--primary), 0 4px 12px rgba(0,0,0,0.2); }
-.sg-bank-gem.sg-empty { opacity: 0.35; }
+.sg-bank-gem.sg-pickable:hover .sg-gem-svg { filter: drop-shadow(0 5px 7px rgba(15,23,42,0.3)) brightness(1.08); }
+.sg-bank-gem.sg-selected { transform: translateY(-6px); }
+.sg-bank-gem.sg-selected .sg-gem-svg { filter: drop-shadow(0 0 0 2px var(--primary)) drop-shadow(0 5px 8px rgba(99,102,241,0.5)); }
+.sg-bank-gem.sg-empty { opacity: 0.3; filter: grayscale(0.7); }
 .sg-market { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .sg-card { background: var(--card); border: 2px solid var(--border); border-radius: 12px; padding: 12px 10px; min-height: 116px; cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; display: flex; flex-direction: column; gap: 10px; }
 .sg-card.sg-afford { border-color: #10b981; }
@@ -382,11 +384,12 @@ a { color: inherit; text-decoration: none; }
 .sg-disc { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--text-muted); }
 .sg-disc-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.1); display: inline-block; }
 .sg-card-cost { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.sg-card-cost .sg-gem { width: 32px; height: 32px; }
-.sg-card-cost .sg-gem-glyph { font-size: 14px; }
-.sg-card-cost .sg-gem b { font-size: 9px; min-width: 14px; height: 14px; }
-.sg-gem.sg-need { outline: 2px solid #ef4444; outline-offset: 1px; }
-.sg-gem.sg-have { outline: 2px solid #10b981; outline-offset: 1px; }
+.sg-card-cost .sg-gem { width: 30px; height: 30px; }
+.sg-card-cost .sg-gem b { font-size: 9px; min-width: 14px; height: 14px; bottom: -3px; right: -4px; }
+/* 成本宝石：绿色角标=已够，红色角标=还缺（去掉生硬的 outline 圈） */
+.sg-gem.sg-need .sg-gem-svg { opacity: 0.62; filter: grayscale(0.35) drop-shadow(0 1px 2px rgba(15,23,42,0.15)); }
+.sg-gem.sg-need b { background: #fee2e2; border-color: #fecaca; color: #dc2626; }
+.sg-gem.sg-have b { background: #d1fae5; border-color: #a7f3d0; color: #059669; }
 .sg-free { font-size: 12px; color: #059669; font-weight: 700; }
 .sg-actionbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 12px; }
 .sg-tip { font-size: 12px; color: var(--text-muted); }
@@ -397,10 +400,8 @@ a { color: inherit; text-decoration: none; }
 .sg-panel-title:not(:first-child) { margin-top: 14px; }
 .sg-gems { display: flex; gap: 8px; flex-wrap: wrap; min-height: 34px; align-items: center; }
 .sg-gems .sg-gem { width: 34px; height: 34px; }
-.sg-gems .sg-gem-glyph { font-size: 15px; }
 .sg-discounts { display: flex; gap: 8px; flex-wrap: wrap; min-height: 30px; align-items: center; }
 .sg-discounts .sg-gem { width: 30px; height: 30px; }
-.sg-discounts .sg-gem-glyph { font-size: 13px; }
 .sg-reserved { display: flex; gap: 8px; flex-wrap: wrap; }
 .sg-reserved .sg-card { min-height: 70px; padding: 8px; flex: 0 0 auto; width: 92px; }
 .sg-empty-hint { font-size: 12px; color: var(--text-muted); }

@@ -13,18 +13,66 @@
 (function (global) {
   'use strict';
 
-  // 五种宝石 + 黄金万能
+  // 五种宝石 + 黄金万能（base = 切面主色，border = 轮廓暗色）
   const GEMS = [
-    { key: 'white',  name: '白玉',   color: '#f8fafc', border: '#cbd5e1', glyph: '◆' },
-    { key: 'blue',   name: '蓝晶',   color: '#3b82f6', border: '#2563eb', glyph: '◆' },
-    { key: 'green',  name: '绿玉',   color: '#22c55e', border: '#16a34a', glyph: '◆' },
-    { key: 'red',    name: '红宝',   color: '#ef4444', border: '#dc2626', glyph: '◆' },
-    { key: 'black',  name: '黑曜',   color: '#334155', border: '#1e293b', glyph: '◆' },
-    { key: 'gold',   name: '黄金',   color: '#fbbf24', border: '#f59e0b', glyph: '★' },
+    { key: 'white',  name: '白玉',   color: '#dbe3ef', border: '#94a3b8' },
+    { key: 'blue',   name: '蓝晶',   color: '#3b82f6', border: '#1d4ed8' },
+    { key: 'green',  name: '绿玉',   color: '#22c55e', border: '#15803d' },
+    { key: 'red',    name: '红宝',   color: '#ef4444', border: '#b91c1c' },
+    { key: 'black',  name: '黑曜',   color: '#475569', border: '#0f172a' },
+    { key: 'gold',   name: '黄金',   color: '#fbbf24', border: '#c2870b' },
   ];
   const GEM_KEYS = GEMS.map(g => g.key);
   const COLOR_KEYS = GEM_KEYS.filter(k => k !== 'gold');
   const GEM_MAP = {}; GEMS.forEach(g => GEM_MAP[g.key] = g);
+
+  /* ---------- 立体宝石 SVG 生成（八边形明亮切割，无外部依赖） ---------- */
+  function hex2rgb(h) {
+    h = h.replace('#', '');
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function rgb2hex(r) {
+    return '#' + r.map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+  }
+  function shade(hex, t) {
+    const target = t >= 0 ? [255, 255, 255] : [0, 0, 0];
+    const c = hex2rgb(hex), k = Math.abs(t);
+    return rgb2hex(c.map((v, i) => v + (target[i] - v) * k));
+  }
+  // 每个宝石的切面配色：光从左上照射
+  const GEM_FACETS = {};
+  GEMS.forEach(g => {
+    const base = g.color;
+    GEM_FACETS[g.key] = {
+      outline: g.border,
+      f: [
+        shade(base, 0.26), shade(base, 0.10), shade(base, -0.18), shade(base, -0.42),
+        shade(base, -0.30), shade(base, 0.04), shade(base, 0.28), shade(base, 0.55),
+      ],
+      table: shade(base, 0.40),
+      shine: shade(base, 0.85),
+    };
+  });
+  const GEM_OUTER = [[20, 3], [32, 8], [37, 20], [32, 32], [20, 37], [8, 32], [3, 20], [8, 8]];
+  const GEM_INNER = [[20, 12], [26, 14], [28, 20], [26, 26], [20, 28], [14, 26], [12, 20], [14, 14]];
+  function pts(arr) { return arr.map(p => p[0] + ',' + p[1]).join(' '); }
+  function gemSvg(key) {
+    const F = GEM_FACETS[key];
+    let s = '<svg class="sg-gem-svg" viewBox="0 0 40 40" aria-hidden="true">';
+    s += '<polygon points="' + pts(GEM_OUTER) + '" fill="' + F.outline + '"/>';
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      s += '<polygon points="' + pts([GEM_OUTER[i], GEM_OUTER[j], GEM_INNER[j], GEM_INNER[i]]) + '" fill="' + F.f[i] + '"/>';
+    }
+    s += '<polygon points="' + pts(GEM_INNER) + '" fill="' + F.table + '"/>';
+    s += '<polygon points="' + pts([GEM_INNER[7], GEM_INNER[0], [20, 20]]) + '" fill="' + F.shine + '" opacity="0.9"/>';
+    s += '<polygon points="' + pts([GEM_INNER[6], GEM_INNER[7], [20, 20]]) + '" fill="' + F.shine + '" opacity="0.45"/>';
+    if (key === 'gold') {
+      s += '<polygon points="20,13 22,18 27,20 22,22 20,27 18,22 13,20 18,18" fill="' + F.shine + '" opacity="0.95"/>';
+    }
+    s += '</svg>';
+    return s;
+  }
 
   // 每张牌模板：cost=成本(颜色->数量), discount=买到后永久抵扣的颜色, points=胜利分
   const CARD_POOL = [
@@ -273,9 +321,8 @@
     /* ---------- 渲染 ---------- */
     function gemChip(k, count, extraClass) {
       const g = GEM_MAP[k];
-      const style = 'background:' + g.color + ';border-color:' + g.border + ';color:' + (k === 'white' ? '#334155' : '#fff');
-      return '<span class="sg-gem ' + (extraClass || '') + '" style="' + style + '" title="' + g.name + '">' +
-        '<span class="sg-gem-glyph">' + g.glyph + '</span>' + (count != null ? '<b>' + count + '</b>' : '') + '</span>';
+      return '<span class="sg-gem ' + (extraClass || '') + '" title="' + g.name + '">' +
+        gemSvg(k) + (count != null ? '<b>' + count + '</b>' : '') + '</span>';
     }
 
     function gemRow(gems, showZero) {
@@ -316,12 +363,11 @@
       const bankGems = GEM_KEYS.map(k => {
         const g = GEM_MAP[k];
         const sel = state.takeSel.indexOf(k) >= 0;
-        const style = 'background:' + g.color + ';border-color:' + g.border + ';color:' + (k === 'white' ? '#334155' : '#fff');
         const disabled = bank[k] <= 0 ? 'sg-empty' : '';
         const pickable = (state.phase === 'take' && bank[k] > 0) ? 'sg-pickable' : '';
         return '<button class="sg-gem sg-bank-gem ' + disabled + ' ' + pickable + ' ' + (sel ? 'sg-selected' : '') + '" ' +
-          'style="' + style + '" data-act="take" data-gem="' + k + '" title="' + g.name + '">' +
-          '<span class="sg-gem-glyph">' + g.glyph + '</span><b>' + bank[k] + '</b></button>';
+          'data-act="take" data-gem="' + k + '" title="' + g.name + '">' +
+          gemSvg(k) + '<b>' + bank[k] + '</b></button>';
       }).join('');
 
       const marketHtml = state.market.map((c, i) => cardHtml(c, i, 'market')).join('');
