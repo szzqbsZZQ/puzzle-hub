@@ -506,3 +506,235 @@ async function adminFetchContent(table) {
   if (error) throw error;
   return data || [];
 }
+
+/* ============================================================
+ * 模块三：团队 / 积分榜 / 桌游对局
+ * ============================================================ */
+
+/** 批量取昵称映射：{ userId: username } */
+async function fetchUserNames(ids) {
+  const uniq = [...new Set((ids || []).filter(Boolean))];
+  const map = {};
+  if (!uniq.length) return map;
+  if (IS_DEMO_MODE) {
+    const profiles = lsGet(K.PROFILES, {});
+    const me = lsGet(K.USER, null);
+    uniq.forEach(id => {
+      map[id] = (profiles[id] && profiles[id].username) || (me && me.id === id ? userName(me) : '玩家');
+    });
+    return map;
+  }
+  const { data } = await supabaseClient.from('profiles').select('id, username').in('id', uniq);
+  (data || []).forEach(p => { map[p.id] = p.username; });
+  return map;
+}
+
+/** 团队列表（含成员数） */
+async function fetchTeams() {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    if (!lsGet(K.TEAMS, []).length) {
+      lsSet(K.TEAMS, [
+        { id: 't1', name: '脑力俱乐部', description: '每周一起玩桌游，挑战最强大脑', creator_id: 'seed-u1', created_at: new Date(Date.now() - 7 * 86400e3).toISOString() },
+        { id: 't2', name: '午休解谜组', description: '午休时间头脑风暴', creator_id: 'seed-u2', created_at: new Date(Date.now() - 3 * 86400e3).toISOString() },
+      ]);
+      lsSet(K.MEMBERS, [
+        { id: 'm1', team_id: 't1', user_id: 'seed-u1', role: 'leader' },
+        { id: 'm2', team_id: 't1', user_id: 'seed-u2', role: 'member' },
+      ]);
+      lsSet(K.POINTS, [
+        { id: 'pt1', user_id: 'seed-u1', team_id: 't1', points: 80, reason: '璀璨宝石胜利', created_at: new Date(Date.now() - 2 * 86400e3).toISOString() },
+        { id: 'pt2', user_id: 'seed-u2', team_id: 't1', points: 50, reason: '璀璨宝石参与', created_at: new Date(Date.now() - 1 * 86400e3).toISOString() },
+      ]);
+    }
+    const teams = lsGet(K.TEAMS, []);
+    const members = lsGet(K.MEMBERS, []);
+    return teams.map(t => ({ ...t, member_count: members.filter(m => m.team_id === t.id).length }));
+  }
+  const { data, error } = await supabaseClient.from('teams')
+    .select('id, name, description, creator_id, created_at').order('created_at', { ascending: false });
+  if (error) throw error;
+  const { data: mems } = await supabaseClient.from('team_members').select('team_id, user_id');
+  const countMap = {}; (mems || []).forEach(m => { countMap[m.team_id] = (countMap[m.team_id] || 0) + 1; });
+  return (data || []).map(t => ({ ...t, member_count: countMap[t.id] || 0 }));
+}
+
+/** 创建团队（创建者自动成为 leader） */
+async function createTeam(name, description, user) {
+  name = String(name || '').trim();
+  if (!name) throw new Error('团队名称不能为空');
+  if (name.length > 30) throw new Error('团队名称最多 30 个字');
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const t = { id: 't' + Date.now(), name, description: description || '', creator_id: user.id, created_at: new Date().toISOString() };
+    const teams = lsGet(K.TEAMS, []); teams.unshift(t); lsSet(K.TEAMS, teams);
+    const members = lsGet(K.MEMBERS, []);
+    members.push({ id: 'm' + Date.now(), team_id: t.id, user_id: user.id, role: 'leader' });
+    lsSet(K.MEMBERS, members);
+    return t;
+  }
+  const { data: team, error } = await supabaseClient.from('teams')
+    .insert({ name, description: description || '', creator_id: user.id }).select().single();
+  if (error) throw error;
+  const { error: e2 } = await supabaseClient.from('team_members')
+    .insert({ team_id: team.id, user_id: user.id, role: 'leader' });
+  if (e2) throw e2;
+  return team;
+}
+
+/** 加入团队 */
+async function joinTeam(teamId, user) {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const members = lsGet(K.MEMBERS, []);
+    if (members.some(m => m.team_id === teamId && m.user_id === user.id)) return;
+    members.push({ id: 'm' + Date.now(), team_id: teamId, user_id: user.id, role: 'member' });
+    lsSet(K.MEMBERS, members); return;
+  }
+  const { error } = await supabaseClient.from('team_members')
+    .insert({ team_id: teamId, user_id: user.id, role: 'member' });
+  if (error) throw error;
+}
+
+/** 退出团队 */
+async function leaveTeam(teamId, user) {
+  if (IS_DEMO_MODE) {
+    const members = lsGet(K.MEMBERS, []).filter(m => !(m.team_id === teamId && m.user_id === user.id));
+    lsSet(K.MEMBERS, members); return;
+  }
+  const { error } = await supabaseClient.from('team_members')
+    .delete().eq('team_id', teamId).eq('user_id', user.id);
+  if (error) throw error;
+}
+
+/** 我加入的团队 */
+async function fetchMyTeams(userId) {
+  if (!userId) return [];
+  if (IS_DEMO_MODE) {
+    const members = lsGet(K.MEMBERS, []).filter(m => m.user_id === userId);
+    const teams = lsGet(K.TEAMS, []);
+    return members.map(m => ({ ...teams.find(t => t.id === m.team_id), role: m.role })).filter(t => t.id);
+  }
+  const { data } = await supabaseClient.from('team_members').select('team_id, role').eq('user_id', userId);
+  if (!data || !data.length) return [];
+  const ids = data.map(m => m.team_id);
+  const { data: teams } = await supabaseClient.from('teams').select('id, name, description').in('id', ids);
+  const roleMap = {}; data.forEach(m => roleMap[m.team_id] = m.role);
+  return (teams || []).map(t => ({ ...t, role: roleMap[t.id] }));
+}
+
+/** 团队成员（含昵称） */
+async function fetchTeamMembers(teamId) {
+  if (IS_DEMO_MODE) {
+    const members = lsGet(K.MEMBERS, []).filter(m => m.team_id === teamId);
+    const names = await fetchUserNames(members.map(m => m.user_id));
+    return members.map(m => ({ ...m, username: names[m.user_id] || '玩家' }));
+  }
+  const { data, error } = await supabaseClient.from('team_members')
+    .select('id, user_id, role, joined_at').eq('team_id', teamId);
+  if (error) throw error;
+  const names = await fetchUserNames((data || []).map(m => m.user_id));
+  return (data || []).map(m => ({ ...m, username: names[m.user_id] || '玩家' }));
+}
+
+/** 记录积分事件 */
+async function addPointEvent(userId, teamId, points, reason) {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const arr = lsGet(K.POINTS, []);
+    arr.push({ id: 'pt' + Date.now(), user_id: userId, team_id: teamId || null, points, reason: reason || '', created_at: new Date().toISOString() });
+    lsSet(K.POINTS, arr); return;
+  }
+  const { error } = await supabaseClient.from('point_events').insert({
+    user_id: userId, team_id: teamId || null, points, reason: reason || '',
+  });
+  if (error) throw error;
+}
+
+/** 团队积分榜（按成员聚合 point_events） */
+async function fetchTeamLeaderboard(teamId) {
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    const events = lsGet(K.POINTS, []).filter(e => e.team_id === teamId);
+    const names = await fetchUserNames(events.map(e => e.user_id));
+    return aggregatePoints(events, names);
+  }
+  const { data, error } = await supabaseClient.from('point_events')
+    .select('user_id, points, reason, created_at').eq('team_id', teamId);
+  if (error) throw error;
+  const names = await fetchUserNames((data || []).map(e => e.user_id));
+  return aggregatePoints(data || [], names);
+}
+
+/** 我的积分明细 */
+async function fetchMyPointEvents(userId, teamId) {
+  if (!userId) return [];
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    let arr = lsGet(K.POINTS, []).filter(e => e.user_id === userId);
+    if (teamId) arr = arr.filter(e => e.team_id === teamId);
+    return arr.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }
+  let q = supabaseClient.from('point_events').select('id, points, reason, team_id, created_at').eq('user_id', userId);
+  if (teamId) q = q.eq('team_id', teamId);
+  const { data } = await q.order('created_at', { ascending: false });
+  return data || [];
+}
+
+/** 聚合积分：{ user_id, username, total, count }[] */
+function aggregatePoints(events, names) {
+  const map = {};
+  events.forEach(e => {
+    const row = map[e.user_id] || { user_id: e.user_id, username: names[e.user_id] || '玩家', total: 0, count: 0 };
+    row.total += e.points || 0; row.count += 1;
+    map[e.user_id] = row;
+  });
+  return Object.values(map).sort((a, b) => b.total - a.total);
+}
+
+/** 保存一局桌游对局 + 真人玩家得分（AI 不作为 user，写入 notes） */
+async function saveGameSession(gameName, teamId, user, scores, notes) {
+  // scores: [{ user_id, score, rank, is_winner }]，只含真人玩家
+  if (IS_DEMO_MODE) {
+    const sid = 'gs' + Date.now();
+    const session = { id: sid, game_name: gameName, team_id: teamId || null, creator_id: user.id,
+      notes: notes || '', played_at: new Date().toISOString(), created_at: new Date().toISOString() };
+    const sessions = lsGet(K.SESSIONS, []); sessions.unshift(session); lsSet(K.SESSIONS, sessions);
+    const sc = lsGet(K.SCORES, []);
+    scores.forEach(s => sc.push({ id: 'sc' + Date.now() + Math.random().toString(36).slice(2, 6), session_id: sid, ...s, created_at: new Date().toISOString() }));
+    lsSet(K.SCORES, sc);
+    return session;
+  }
+  const { data: session, error } = await supabaseClient.from('game_sessions').insert({
+    game_name: gameName, team_id: teamId || null, creator_id: user.id, notes: notes || '',
+  }).select().single();
+  if (error) throw error;
+  if (scores && scores.length) {
+    const { error: e2 } = await supabaseClient.from('game_scores').insert(
+      scores.map(s => ({ session_id: session.id, user_id: s.user_id, score: s.score, rank: s.rank, is_winner: s.is_winner }))
+    );
+    if (e2) throw e2;
+  }
+  return session;
+}
+
+/** 对局历史（含各方得分） */
+async function fetchGameHistory(teamId, limit) {
+  limit = limit || 20;
+  if (IS_DEMO_MODE) {
+    seedDemo();
+    let sessions = lsGet(K.SESSIONS, []);
+    if (teamId) sessions = sessions.filter(s => s.team_id === teamId);
+    sessions = sessions.sort((a, b) => new Date(b.played_at) - new Date(a.played_at)).slice(0, limit);
+    const allScores = lsGet(K.SCORES, []);
+    return sessions.map(s => ({ ...s, scores: allScores.filter(sc => sc.session_id === s.id) }));
+  }
+  let q = supabaseClient.from('game_sessions').select('id, game_name, team_id, notes, played_at, creator_id');
+  if (teamId) q = q.eq('team_id', teamId);
+  const { data: sessions, error } = await q.order('played_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  if (!sessions || !sessions.length) return [];
+  const ids = sessions.map(s => s.id);
+  const { data: scores } = await supabaseClient.from('game_scores').select('session_id, user_id, score, rank, is_winner').in('session_id', ids);
+  return sessions.map(s => ({ ...s, scores: (scores || []).filter(sc => sc.session_id === s.id) }));
+}
