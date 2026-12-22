@@ -163,10 +163,37 @@
     const targetScore = opts.targetScore || 15;
     const playerName = opts.playerName || '你';
     const onEnd = typeof opts.onEnd === 'function' ? opts.onEnd : function () {};
+    // 联机模式：mySide='player' 房主 / 'ai' 访客。线路状态恒为房主视角。
+    const net = opts.net && opts.net.enabled ? {
+      enabled: true,
+      mySide: opts.net.mySide === 'ai' ? 'ai' : 'player',
+      oppName: opts.net.oppName || '对手',
+      onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
+    } : null;
 
     let state = null;
     let root = null;
     let ended = false;
+    const oppLabel = net ? net.oppName : '电脑';
+
+    /** 导出到线路：guest 需把 player/ai 互换回房主视角 */
+    function exportState() {
+      const s = JSON.parse(JSON.stringify(state));
+      if (net && net.mySide === 'ai') {
+        const t = s.player; s.player = s.ai; s.ai = t;
+        s.turn = s.turn === 'player' ? 'ai' : 'player';
+      }
+      return s;
+    }
+    /** 从线路导入：guest 需互换，使自己在 state.player */
+    function importState(raw) {
+      const s = JSON.parse(JSON.stringify(raw));
+      if (net && net.mySide === 'ai') {
+        const t = s.player; s.player = s.ai; s.ai = t;
+        s.turn = s.turn === 'player' ? 'ai' : 'player';
+      }
+      return s;
+    }
 
     function newState() {
       const bank = {}; COLOR_KEYS.forEach(k => bank[k] = 4); bank.gold = 5;
@@ -241,6 +268,10 @@
              state[side].nobles.reduce((s, n) => s + (n.points || 0), 0);
     }
     function addLog(text) {
+      // 联机模式：把“你/电脑”换成真实昵称，日志与视角无关
+      if (net) {
+        text = String(text).replace(/你/g, playerName).replace(/电脑/g, net.oppName);
+      }
       state.log.unshift(text);
       if (state.log.length > 8) state.log.pop();
     }
@@ -364,6 +395,18 @@
       state.ai.score = scoreOf('ai');
       if (state.player.score >= targetScore) state.pendingWin = true;
       state.pending = null;
+      if (net) {
+        // 联机：把回合交给对手，广播状态，不运行 AI。
+        const wasFinal = !!state._netFinal; // 对手上一步已达目标分
+        state.turn = 'ai';
+        state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+        if (wasFinal || noCardsLeft()) { finish(); return; } // 对手已完成最后一轮 → 结算
+        if (state.pendingWin) state._netFinal = true;        // 本方达目标，给对手最后一轮
+        state.message = '等待 ' + net.oppName + ' 行动…';
+        render();
+        net.onState(exportState());
+        return;
+      }
       state.turn = 'ai';
       render();
       setTimeout(function () {
@@ -383,16 +426,38 @@
       return [1, 2, 3].every(t => state.decks[t].length === 0 && state.market[t].filter(Boolean).length === 0);
     }
     function finish() {
+      if (ended) return;
       ended = true;
       const p = scoreOf('player');
       const a = scoreOf('ai');
       // 同分买卡少者胜
       const win = p !== a ? p > a : state.player.cards.length <= state.ai.cards.length;
-      state.message = win ? '🎉 你赢了！' : '电脑获胜，再接再厉！';
+      state.message = win ? '🎉 你赢了！' : (net ? net.oppName : '电脑') + '获胜，再接再厉！';
       render();
+      if (net) {
+        // 只标记结束；各端用镜像后的本地 state 自行计算胜负，避免视角串味
+        state._over = true;
+        net.onState(exportState());
+      }
       setTimeout(function () {
         onEnd({ win: win, playerScore: p, aiScore: a, playerName: playerName, moves: state.moves, targetScore: targetScore });
       }, 300);
+    }
+
+    /** 联机：接收对手广播的状态，镜像后渲染；若含结算标记则触发 onEnd */
+    function applyState(raw) {
+      if (!raw) return;
+      state = importState(raw);
+      render();
+      if (state._over && !ended) {
+        ended = true;
+        const p = scoreOf('player');
+        const a = scoreOf('ai');
+        const win = p !== a ? p > a : state.player.cards.length <= state.ai.cards.length;
+        setTimeout(function () {
+          onEnd({ win: win, playerScore: p, aiScore: a, playerName: playerName, moves: state.moves, targetScore: targetScore });
+        }, 300);
+      }
     }
 
     /** 玩家完成动作后统一检查 10 枚上限 */
@@ -510,7 +575,7 @@
             '<span class="sg-tip">还需丢弃 ' + state.discardLeft + ' 枚</span>';
         }
       } else if (!ended) {
-        actionHtml = '<span class="sg-tip">电脑思考中…</span>';
+        actionHtml = '<span class="sg-tip">' + (net ? '等待 ' + oppLabel + ' 行动…' : '电脑思考中…') + '</span>';
       }
 
       let confirmHtml = '';
@@ -539,7 +604,7 @@
       root.innerHTML =
         '<div class="sg-game">' +
           '<div class="sg-scorebar">' +
-            '<div class="sg-score-side"><span class="sg-who">🤖 电脑</span><span class="sg-score-num">' + ai.score + '</span>' +
+            '<div class="sg-score-side"><span class="sg-who">' + (net ? '👤 ' : '🤖 ') + esc(oppLabel) + '</span><span class="sg-score-num">' + ai.score + '</span>' +
               '<span class="sg-noble-mini">' + (ai.nobles.length ? '👑×' + ai.nobles.length : '') + ' · 卡×' + ai.cards.length + '</span></div>' +
             '<div class="sg-score-mid"><div class="sg-target">先到 ' + targetScore + ' 分获胜</div><div class="sg-vs">VS</div></div>' +
             '<div class="sg-score-side sg-score-me"><span class="sg-who">😎 ' + esc(playerName) + '</span><span class="sg-score-num">' + player.score + '</span>' +
@@ -578,11 +643,11 @@
               '<div class="sg-reserved">' + reservedHtml + '</div>' +
             '</div>' +
             '<div class="sg-panel sg-panel-ai">' +
-              '<div class="sg-panel-title">电脑状态（宝石 ' + gemTotal(ai.gems) + '/10）</div>' +
+              '<div class="sg-panel-title">' + esc(oppLabel) + '状态（宝石 ' + gemTotal(ai.gems) + '/10）</div>' +
               '<div class="sg-gems">' + gemRow(ai.gems, false) + '</div>' +
-              '<div class="sg-panel-title">电脑发展卡 (' + ai.cards.length + ') · 折扣</div>' +
+              '<div class="sg-panel-title">' + esc(oppLabel) + '发展卡 (' + ai.cards.length + ') · 折扣</div>' +
               '<div class="sg-discounts">' + discountChips('ai') + '</div>' +
-              '<div class="sg-panel-title">电脑贵族卡 (' + ai.nobles.length + ')</div>' +
+              '<div class="sg-panel-title">' + esc(oppLabel) + '贵族卡 (' + ai.nobles.length + ')</div>' +
               '<div class="sg-nobles sg-nobles-small">' + (aiNobleHtml || '<span class="sg-empty-hint">暂无</span>') + '</div>' +
               '<div class="sg-panel-title">对局动态</div>' +
               '<div class="sg-log">' + (logHtml || '<div class="sg-log-line">对局开始</div>') + '</div>' +
@@ -618,13 +683,13 @@
               const ok = buyCard('player', p.card, p.from === 'reserved');
               if (ok) {
                 addLog('你买下一张 ' + p.card.points + ' 分卡');
-                state.message = '购买成功，轮到电脑';
+                state.message = '购买成功，轮到' + oppLabel;
                 afterPlayerAction();
               }
             } else if (p.type === 'reserve') {
               if (reserveCard('player', p.card)) {
                 addLog('你预定了一张 ' + p.card.points + ' 分卡并获得 1 枚黄金');
-                state.message = '预定成功，轮到电脑';
+                state.message = '预定成功，轮到' + oppLabel;
                 state.phase = 'normal';
                 afterPlayerAction();
               }
@@ -632,7 +697,7 @@
               takeGems('player', p.keys, p.countEach);
               addLog('你拿走了 ' + p.keys.map(k => GEM_MAP[k].name + '×' + p.countEach).join('、'));
               state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
-              state.message = '已拿取宝石，轮到电脑';
+              state.message = '已拿取宝石，轮到' + oppLabel;
               afterPlayerAction();
             }
             return;
@@ -716,11 +781,19 @@
       start: function (mountEl) {
         root = mountEl;
         ended = false;
+        if (net && net.mySide === 'ai') {
+          // 访客：等待房主发牌，不自行创建随机初始状态
+          state = null;
+          root.innerHTML = '<div class="net-wait">⏳ 等待房主发牌…</div>';
+          return;
+        }
         state = newState();
         fillAllMarkets();
         state.message = '你的回合：取宝石 / 购买发展卡 / 预定发展卡';
         render();
+        if (net) net.onState(exportState());
       },
+      applyState: applyState,
       destroy: function () { ended = true; if (root) root.innerHTML = ''; root = null; },
     };
   }

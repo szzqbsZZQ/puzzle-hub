@@ -709,3 +709,69 @@ a { color: inherit; text-decoration: none; }
   .sa-vs { display: none; }
   .sa-game-switch-btn, .game-switch-btn { padding: 10px 14px; font-size: 13px; }
 }
+
+/* ============================================================
+ * 联机对战
+ * ============================================================ */
+.mp-lobby { max-width: 980px; margin: 0 auto; }
+.mp-hero { text-align: center; padding: 40px 24px 34px; margin-bottom: 22px; }
+.mp-hero-icon { font-size: 54px; line-height: 1; }
+.mp-hero h2 { font-size: 26px; margin: 12px 0 8px; }
+.mp-hero p { color: var(--text-muted); font-size: 14px; max-width: 560px; margin: 0 auto; }
+.mp-lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.mp-card .panel-title { margin-bottom: 16px; }
+.mp-card select, .mp-card input { width: 100%; }
+.mp-tip { margin-top: 20px; display: flex; gap: 14px; align-items: flex-start; padding: 18px 20px; }
+.mp-tip-icon { font-size: 24px; }
+.mp-tip b { font-size: 14px; }
+.mp-tip p { font-size: 13px; color: var(--text-muted); margin: 4px 0 0; line-height: 1.7; }
+
+.mp-room { max-width: 1080px; margin: 0 auto; }
+.mp-room-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; margin-bottom: 16px; }
+.mp-room-code-wrap { display: flex; align-items: center; gap: 12px; }
+.mp-room-code-wrap span { font-size: 13px; color: var(--text-muted); }
+.mp-room-code-wrap strong { font-size: 26px; letter-spacing: 6px; color: var(--primary-dark); font-family: ui-monospace, monospace; }
+.mp-room-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.mp-players { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; padding: 22px; margin-bottom: 16px; }
+.mp-player-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px; border: 2px dashed var(--border); border-radius: 16px; transition: .2s; }
+.mp-player-slot.is-me { border-style: solid; border-color: var(--primary); background: var(--primary-light); opacity: 1; }
+.mp-player-avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.mp-player-slot.is-me .mp-player-avatar { background: var(--card); }
+.mp-player-name { font-weight: 700; font-size: 15px; }
+.mp-player-role { font-size: 12px; color: var(--text-muted); }
+.mp-vs { font-size: 22px; font-weight: 800; color: var(--primary-light); }
+.mp-status { text-align: center; padding: 14px; margin-bottom: 16px; background: #eef2ff; color: var(--primary-dark); border-radius: 12px; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.mp-status.hidden { display: none; }
+.mp-game-area { padding: 20px; position: relative; min-height: 200px; }
+
+.mp-result-overlay { position: absolute; inset: 0; background: rgba(15,23,42,.55); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; border-radius: 18px; z-index: 20; padding: 20px; }
+.mp-result-card { background: var(--card); border-radius: 20px; padding: 30px 34px; text-align: center; box-shadow: var(--shadow-lg); animation: fadeUp .25s ease; max-width: 420px; width: 100%; }
+.mp-result-icon { font-size: 60px; }
+.mp-result-card h3 { font-size: 24px; margin: 10px 0; }
+.mp-result-score { font-size: 22px; font-weight: 800; color: var(--primary-dark); margin: 8px 0; }
+.mp-result-card p { color: var(--text-muted); font-size: 14px; margin-bottom: 20px; }
+.mp-result-btns { display: flex; gap: 12px; justify-content: center; }
+.mp-result-btns .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.net-wait { text-align: center; padding: 60px 20px; color: var(--text-muted); font-size: 15px; }
+
+/* 点灯竞速 */
+.lu-race-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; margin-bottom: 18px; }
+.lu-race-me, .lu-race-opp { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--bg); }
+.lu-race-me { background: #eef2ff; }
+.lu-race-avatar { font-size: 24px; }
+.lu-race-me b, .lu-race-opp b { font-size: 14px; }
+.lu-race-stat { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.lu-race-vs { font-size: 16px; font-weight: 800; color: var(--primary-light); }
+.lu-race-board { max-width: 460px; margin: 0 auto 18px; }
+.lu-race-result { text-align: center; padding: 16px; border-radius: 12px; font-weight: 700; font-size: 16px; margin-top: 12px; }
+.lu-race-result.win { background: #dcfce7; color: #15803d; }
+.lu-race-result.lose { background: #fee2e2; color: #b91c1c; }
+.lu-race-result.warn { background: #fef3c7; color: #92400e; font-size: 14px; }
+
+@media (max-width: 600px) {
+  .mp-lobby-grid { grid-template-columns: 1fr; }
+  .mp-room-code-wrap strong { font-size: 20px; letter-spacing: 4px; }
+  .mp-players { gap: 8px; padding: 14px; }
+  .mp-result-card { padding: 24px 18px; }
+}

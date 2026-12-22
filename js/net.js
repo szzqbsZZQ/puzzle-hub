@@ -1,0 +1,242 @@
+/* ============================================================
+ * 脑力大世界 · 联机对战传输层
+ * ------------------------------------------------------------
+ * 统一封装两种传输通道：
+ *   1) 真实模式：Supabase Realtime broadcast channel（跨设备）
+ *   2) 演示/兜底模式：浏览器 BroadcastChannel（同一浏览器多标签页）
+ *
+ * 页面逻辑只面向 NetRoom 接口编程，不关心底层通道。
+ * 消息信封：{ from, fromName, role, t, data, ts }
+ * ============================================================ */
+
+/** 生成 6 位房间码（去掉易混淆字符） */
+function makeRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 6; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+/** 判断是否可以走 Supabase Realtime */
+function canUseRealtime() {
+  return !IS_DEMO_MODE && typeof supabaseClient !== 'undefined' && supabaseClient &&
+    typeof supabaseClient.channel === 'function';
+}
+
+/**
+ * NetRoom：一个房间的实时通道
+ * @param {string} code   房间码
+ * @param {object} user   { id, name } 当前用户
+ * @param {string} role   'host' | 'guest'
+ */
+class NetRoom {
+  constructor(code, user, role) {
+    this.code = String(code || '').toUpperCase().trim();
+    this.user = user || { id: 'anon-' + Math.random().toString(36).slice(2), name: '玩家' };
+    this.role = role || 'guest';
+    // 会话唯一 ID：同一账号在同一浏览器开多个标签时，也能区分彼此
+    this.sid = 'sid-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    this._helloReplied = {};
+    this._msgHandlers = [];
+    this._peerHandlers = [];
+    this._peers = {};            // id -> {id, name, role, lastSeen}
+    this._channel = null;
+    this._bc = null;
+    this._useRealtime = canUseRealtime();
+    this._closed = false;
+    this._pingTimer = null;
+    this._readyResolve = null;
+    this.ready = new Promise((res) => { this._readyResolve = res; });
+  }
+
+  /** 初始化并订阅通道，返回的 promise 在订阅成功后 resolve */
+  async init() {
+    if (this._useRealtime) {
+      await this._initRealtime();
+    } else {
+      this._initBroadcastChannel();
+    }
+    //  announce 自己 + 心跳
+    this._sendHello();
+    this._pingTimer = setInterval(() => {
+      this.send('ping', {});
+      this._prunePeers();
+    }, 3000);
+    return this;
+  }
+
+  async _initRealtime() {
+    const self = this;
+    const channelName = 'puzzlehub-room-' + this.code;
+    this._channel = supabaseClient.channel(channelName, {
+      config: { broadcast: { self: false }, presence: { key: this.sid } },
+    });
+    this._channel.on('broadcast', { event: 'sig' }, (payload) => {
+      const env = payload && payload.payload;
+      if (env && env.from !== self.sid) self._handleEnvelope(env);
+    });
+    this._channel.on('presence', { event: 'sync' }, () => {
+      try {
+        const states = self._channel.presenceState();
+        Object.keys(states).forEach((key) => {
+          const arr = states[key];
+          if (!arr || !arr.length) return;
+          const st = arr[0];
+          if (st && st.uid && st.uid !== self.sid) {
+            self._touchPeer({ id: st.uid, name: st.name, role: st.role });
+          }
+        });
+        self._emitPeers();
+      } catch (e) { /* 忽略 presence 解析异常 */ }
+    });
+    await new Promise((resolve) => {
+      let settled = false;
+      const finish = (fallback) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (fallback) {
+          self._useRealtime = false;
+          self._initBroadcastChannel();
+        }
+        resolve();
+      };
+      const timer = setTimeout(() => finish(true), 12000);
+      this._channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          this._channel.track({
+            uid: this.sid, name: this.user.name, role: this.role,
+          }).then(() => finish(false)).catch(() => finish(false));
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          finish(true);
+        }
+      });
+    });
+    this._readyResolve && this._readyResolve();
+  }
+
+  _initBroadcastChannel() {
+    const self = this;
+    try {
+      this._bc = new BroadcastChannel('puzzlehub-room-' + this.code);
+      this._bc.onmessage = (ev) => {
+        const env = ev && ev.data;
+        if (env && env.from !== self.sid) self._handleEnvelope(env);
+      };
+    } catch (e) {
+      // 极老浏览器：用 localStorage 事件兜底
+      this._lsKey = 'ph-net-' + this.code;
+      window.addEventListener('storage', (ev) => {
+        if (ev.key !== this._lsKey || !ev.newValue) return;
+        try {
+          const env = JSON.parse(ev.newValue);
+          if (env.from !== self.sid) self._handleEnvelope(env);
+        } catch (e) {}
+      });
+    }
+    this._readyResolve && this._readyResolve();
+  }
+
+  _rawSend(env) {
+    if (this._closed) return;
+    if (this._useRealtime && this._channel) {
+      this._channel.send({ type: 'broadcast', event: 'sig', payload: env });
+    } else if (this._bc) {
+      this._bc.postMessage(env);
+    } else if (this._lsKey) {
+      try { localStorage.setItem(this._lsKey, JSON.stringify(env)); } catch (e) {}
+    }
+  }
+
+  _sendHello() {
+    this.send('hello', { name: this.user.name, role: this.role });
+  }
+
+  /** 发送业务消息 */
+  send(t, data) {
+    this._rawSend({
+      from: this.sid, fromName: this.user.name, role: this.role,
+      t: t, data: data || {}, ts: Date.now(),
+    });
+  }
+
+  _handleEnvelope(env) {
+    if (!env || this._closed) return;
+    // 维护 peer 表
+    if (env.t === 'hello' || env.t === 'ping' || env.from) {
+      this._touchPeer({
+        id: env.from,
+        name: env.fromName || (env.data && env.data.name) || '玩家',
+        role: env.role || (env.data && env.data.role) || 'guest',
+      });
+    }
+    if (env.t === 'hello' && !this._helloReplied[env.from]) {
+      // 首次收到对方 hello 时回应一次，避免无限互发
+      this._helloReplied[env.from] = true;
+      this._sendHello();
+    }
+    if (env.t === 'bye') {
+      delete this._peers[env.from];
+      delete this._helloReplied[env.from];
+      this._emitPeers();
+    }
+    this._msgHandlers.forEach((fn) => { try { fn(env); } catch (e) {} });
+  }
+
+  _touchPeer(p) {
+    if (!p || !p.id) return;
+    this._peers[p.id] = { id: p.id, name: p.name, role: p.role, lastSeen: Date.now() };
+    this._emitPeers();
+  }
+
+  _prunePeers() {
+    const now = Date.now();
+    let changed = false;
+    Object.keys(this._peers).forEach((id) => {
+      if (now - this._peers[id].lastSeen > 9000) { delete this._peers[id]; changed = true; }
+    });
+    if (changed) this._emitPeers();
+  }
+
+  _emitPeers() {
+    const list = Object.values(this._peers);
+    this._peerHandlers.forEach((fn) => { try { fn(list); } catch (e) {} });
+  }
+
+  onMessage(fn) { this._msgHandlers.push(fn); return this; }
+  onPeers(fn) { this._peerHandlers.push(fn); fn(Object.values(this._peers)); return this; }
+
+  getPeers() { return Object.values(this._peers); }
+  getOpponent() {
+    return Object.values(this._peers).find((p) => p.id !== this.sid) || null;
+  }
+
+  /** 关闭房间（离开时调用） */
+  close() {
+    if (this._closed) return;
+    this._closed = true;
+    try { this.send('bye', {}); } catch (e) {}
+    if (this._pingTimer) clearInterval(this._pingTimer);
+    if (this._channel) {
+      try { supabaseClient.removeChannel(this._channel); } catch (e) {}
+    }
+    if (this._bc) { try { this._bc.close(); } catch (e) {} }
+    this._msgHandlers = [];
+    this._peerHandlers = [];
+  }
+}
+
+/** 房间用户：优先用登录信息，否则生成游客身份（存 localStorage 稳定） */
+function netIdentity(currentUser, currentProfile) {
+  if (currentUser) {
+    const name = (currentProfile && currentProfile.username) || userName(currentUser);
+    return { id: String(currentUser.id), name: name };
+  }
+  let g = null;
+  try { g = JSON.parse(localStorage.getItem('ph_guest_identity') || 'null'); } catch (e) {}
+  if (!g) {
+    g = { id: 'guest-' + Math.random().toString(36).slice(2, 10), name: '游客' + Math.floor(100 + Math.random() * 900) };
+    try { localStorage.setItem('ph_guest_identity', JSON.stringify(g)); } catch (e) {}
+  }
+  return g;
+}

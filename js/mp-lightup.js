@@ -1,0 +1,188 @@
+/* ============================================================
+ * 联机对战 · 点灯竞速（Akari Race）
+ * 双方各自解同一道题，实时显示进度，先解开者获胜。
+ * 依赖：akari.js（normalizeGrid/computeLit/validateSolution）、net.js
+ * 暴露：window.MPLightup.createRace({ room, mount, me, oppName, puzzle, onEnd })
+ * ============================================================ */
+(function (global) {
+  'use strict';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function createRace(opts) {
+    var room = opts.room;
+    var mount = opts.mount;
+    var me = opts.me || { id: 'me', name: '我' };
+    var oppName = opts.oppName || '对手';
+    var puzzle = opts.puzzle;
+    var onEnd = typeof opts.onEnd === 'function' ? opts.onEnd : function () {};
+    // 会话级身份：与 net.js 的 from 一致，同账号多标签也能正确区分
+    var selfId = (room && room.sid) || String(me.id);
+
+    var grid = normalizeGrid(puzzle.grid);
+    var bulbs = new Set();
+    var marks = new Set();
+    var moves = 0;
+    var finished = false;
+    var winner = null;           // { id, name, moves, ms }
+    var startTime = Date.now();
+    var oppProgress = { bulbs: 0, moves: 0, solved: false };
+    var progressTimer = null;
+
+    function myProgress() {
+      return { bulbs: bulbs.size, moves: moves, solved: !!winner && winner.id === selfId };
+    }
+
+    function broadcastProgress() {
+      if (!room) return;
+      room.send('lu_progress', myProgress());
+    }
+
+    function litCount() {
+      var lit = computeLit(grid, bulbs);
+      var n = 0;
+      for (var r = 0; r < grid.length; r++) {
+        for (var c = 0; c < grid.length; c++) if (grid[r][c].type === 'white' && lit.has(r + ',' + c)) n++;
+      }
+      return n;
+    }
+    function whiteTotal() {
+      var n = 0;
+      for (var r = 0; r < grid.length; r++) for (var c = 0; c < grid.length; c++) if (grid[r][c].type === 'white') n++;
+      return n;
+    }
+
+    function draw() {
+      var n = grid.length;
+      var lit = computeLit(grid, bulbs);
+      var html = '<div class="lu-race-head">' +
+        '<div class="lu-race-me"><span class="lu-race-avatar">😎</span><div><b>' + esc(me.name) + '</b><div class="lu-race-stat">灯泡 ' + bulbs.size + ' · 已照亮 ' + litCount() + '/' + whiteTotal() + ' · ' + moves + ' 步</div></div></div>' +
+        '<div class="lu-race-vs">VS</div>' +
+        '<div class="lu-race-opp"><span class="lu-race-avatar">👤</span><div><b>' + esc(oppName) + '</b><div class="lu-race-stat">灯泡 ' + oppProgress.bulbs + ' · ' + oppProgress.moves + ' 步' + (oppProgress.solved ? ' · ✅已解开' : '') + '</div></div></div>' +
+        '</div>';
+
+      html += '<div class="lu-board lu-race-board" style="grid-template-columns:repeat(' + n + ', 1fr)">';
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          var cell = grid[r][c];
+          var key = r + ',' + c;
+          var isBulb = bulbs.has(key);
+          var isMark = marks.has(key);
+          if (cell.type === 'white') {
+            var litClass = lit.has(key) ? 'lu-lit' : '';
+            var content = isBulb ? '💡' : (isMark ? '✕' : '');
+            html += '<button class="lu-cell lu-white ' + litClass + '" data-r="' + r + '" data-c="' + c + '">' + content + '</button>';
+          } else if (cell.type === 'number') {
+            html += '<div class="lu-cell lu-number">' + cell.value + '</div>';
+          } else {
+            html += '<div class="lu-cell lu-black"></div>';
+          }
+        }
+      }
+      html += '</div>';
+
+      if (finished) {
+        html += '<div class="lu-race-result ' + (winner && winner.id === selfId ? 'win' : 'lose') + '">' +
+          (winner ? (winner.id === selfId ? '🏆 你赢了！' : '😢 ' + esc(winner.name) + ' 先解开') : '对局结束') +
+          (winner ? ' · ' + winner.moves + ' 步 · ' + Math.round(winner.ms / 1000) + ' 秒' : '') + '</div>';
+      } else {
+        html += '<div class="lu-toolbar">' +
+          '<span class="idea-count">步数：<strong>' + moves + '</strong></span>' +
+          '<button class="btn btn-ghost btn-sm" id="mpLuReset">↺ 重置</button>' +
+          '<button class="btn btn-primary btn-sm" id="mpLuCheck">✓ 提交答案</button>' +
+          '</div>' +
+          '<p class="lu-hint">点亮所有白格，数字黑格周围灯泡数=数字，灯泡之间不能互相照到。先提交正确答案者获胜！</p>';
+      }
+
+      mount.innerHTML = html;
+
+      mount.querySelectorAll('.lu-white').forEach(function (btn) {
+        btn.onclick = function () {
+          if (finished) return;
+          var r = +btn.getAttribute('data-r'), c = +btn.getAttribute('data-c');
+          var key = r + ',' + c;
+          if (bulbs.has(key)) { bulbs.delete(key); marks.add(key); }
+          else if (marks.has(key)) { marks.delete(key); }
+          else bulbs.add(key);
+          moves++;
+          draw();
+          broadcastProgress();
+        };
+      });
+      if (!finished) {
+        var reset = mount.querySelector('#mpLuReset');
+        if (reset) reset.onclick = function () { bulbs.clear(); marks.clear(); moves = 0; draw(); broadcastProgress(); };
+        var check = mount.querySelector('#mpLuCheck');
+        if (check) check.onclick = submit;
+      }
+    }
+
+    function submit() {
+      if (finished) return;
+      var result = validateSolution(grid, bulbs);
+      if (!result.solved) {
+        var box = mount.querySelector('.lu-race-result');
+        if (box) { box.textContent = '❌ ' + (result.reasons[0] || '还没完成'); box.className = 'lu-race-result warn'; }
+        else {
+          var tip = document.createElement('div');
+          tip.className = 'lu-race-result warn';
+          tip.textContent = '❌ ' + (result.reasons[0] || '还没完成');
+          mount.appendChild(tip);
+          setTimeout(function () { if (tip.parentNode) tip.parentNode.removeChild(tip); }, 2200);
+        }
+        return;
+      }
+      var w = { id: selfId, name: me.name, moves: moves, ms: Date.now() - startTime };
+      finish(w);
+      if (room) room.send('lu_solved', w);
+    }
+
+    function finish(w) {
+      if (finished) return;
+      finished = true;
+      winner = w;
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      draw();
+      onEnd({
+        win: winner && winner.id === selfId,
+        playerScore: w ? w.moves : moves,
+        aiScore: w ? w.moves : 0,
+        winner: winner,
+      });
+    }
+
+    // 接收对手消息
+    if (room) {
+      room.onMessage(function (env) {
+        if (env.from === selfId) return;
+        if (env.t === 'lu_progress') {
+          oppProgress = {
+            bulbs: (env.data && env.data.bulbs) || 0,
+            moves: (env.data && env.data.moves) || 0,
+            solved: !!(env.data && env.data.solved),
+          };
+          draw();
+        } else if (env.t === 'lu_solved') {
+          finish({
+            id: String(env.data && env.data.id || env.from),
+            name: env.data && env.data.name || oppName,
+            moves: env.data && env.data.moves || 0,
+            ms: env.data && env.data.ms || 0,
+          });
+        }
+      });
+    }
+
+    // 定期同步进度（防止偶尔丢包）
+    progressTimer = setInterval(function () { if (!finished) broadcastProgress(); }, 2500);
+
+    return {
+      start: function () { startTime = Date.now(); draw(); },
+      destroy: function () { if (progressTimer) clearInterval(progressTimer); },
+    };
+  }
+
+  global.MPLightup = { createRace: createRace };
+})(window);

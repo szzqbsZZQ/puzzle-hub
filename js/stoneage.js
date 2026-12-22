@@ -143,12 +143,17 @@
     var bld = shuffle(BUILDING_TEMPLATES).slice(0, 14);
     var stacks = [ bld.slice(0, 7).map(function (b, i) { return Object.assign({ id: 'b' + i }, clone(b)); }),
                    bld.slice(7, 14).map(function (b, i) { return Object.assign({ id: 'B' + i }, clone(b)); }) ];
+    var hostNm = (config.net && config.net.enabled) ? config.net.hostName || '玩家' : (config.playerName || '你');
+    var guestNm = (config.net && config.net.enabled) ? config.net.guestName || '对手' : '电脑部落';
+    var guestAI = !(config.net && config.net.enabled); // 联机时访客也是真人
     return {
       round: 1, startPlayer: 0, phase: 'assign',
-      players: [makePlayer(config.playerName || '你', false), makePlayer('电脑部落', true)],
+      players: [makePlayer(hostNm, false), makePlayer(guestNm, guestAI)],
       civDeck: deck, civSlots: slots, stacks: stacks,
       gameEndPending: false, ended: false,
       log: [], pendingDecision: null,
+      netAssignDone: (config.net && config.net.enabled) ? [false, false] : null,
+      netFeed: (config.net && config.net.enabled) ? { pi: 0, done: [false, false] } : null,
     };
   }
 
@@ -263,10 +268,46 @@
     var onEnd = typeof config.onEnd === 'function' ? config.onEnd : function () {};
     var pname = config.playerName || '你';
     var state = null, mount = null, timers = [];
+    // 联机模式：host 为唯一权威（掷骰/结算）；guest 镜像状态并发送指令。
+    var net = config.net && config.net.enabled ? {
+      enabled: true,
+      mySide: config.net.mySide === 'guest' ? 'guest' : 'host',
+      oppName: config.net.oppName || '对手',
+      hostName: config.net.hostName || pname,
+      guestName: config.net.guestName || '对手',
+      onState: typeof config.net.onState === 'function' ? config.net.onState : function () {},
+      onCommand: typeof config.net.onCommand === 'function' ? config.net.onCommand : function () {},
+    } : null;
+    function isHost() { return !!(net && net.mySide === 'host'); }
+    function isGuest() { return !!(net && net.mySide === 'guest'); }
+    function netEmit() { if (isHost() && state) net.onState(exportState()); }
+
+    /** 导出线路状态：guest 视角互换 players/startPlayer/resolveIdx/pendingDecision.pi */
+    function exportState() {
+      var s = JSON.parse(JSON.stringify(state));
+      return s;
+    }
+    function importState(raw) {
+      var s = JSON.parse(JSON.stringify(raw));
+      if (isGuest()) {
+        var t = s.players[0]; s.players[0] = s.players[1]; s.players[1] = t;
+        if (typeof s.startPlayer === 'number') s.startPlayer = 1 - s.startPlayer;
+        if (typeof s.resolveIdx === 'number') s.resolveIdx = 1 - s.resolveIdx;
+        if (s.pendingDecision && typeof s.pendingDecision.pi === 'number') s.pendingDecision.pi = 1 - s.pendingDecision.pi;
+        if (s.netAssignDone) { var d = s.netAssignDone[0]; s.netAssignDone[0] = s.netAssignDone[1]; s.netAssignDone[1] = d; }
+        s.log = (s.log || []).map(function (m) {
+          return String(m).replace(/电脑/g, '\u0001').replace(/你/g, s.players[0].name).replace(/\u0001/g, net.oppName);
+        });
+      }
+      return s;
+    }
 
     function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); }
     function clearTimers() { timers.forEach(clearTimeout); timers = []; }
-    function log(msg) { state.log.unshift(msg); if (state.log.length > 30) state.log.pop(); }
+    function log(msg) {
+      if (net) msg = String(msg).replace(/你/g, (isHost() ? net.hostName : net.guestName)).replace(/电脑/g, net.oppName);
+      state.log.unshift(msg); if (state.log.length > 30) state.log.pop();
+    }
     function P() { return state.players[0]; }
     function A() { return state.players[1]; }
 
@@ -319,15 +360,35 @@
     }
     function finishAssign(fromAI) {
       if (!fromAI) {
+        if (isHost()) {
+          // 联机房主：等访客派遣完成再结算
+          state.netAssignDone = state.netAssignDone || [false, false];
+          state.netAssignDone[0] = true;
+          state.message = '你已完成派遣，等待 ' + net.oppName + '…';
+          render(); netEmit();
+          if (state.netAssignDone[1]) startResolve();
+          return;
+        }
+        if (isGuest()) {
+          // 访客：把派遣指令发给房主
+          net.onCommand('assign', { assign: P().assign });
+          state.message = '已发送派遣，等待房主…';
+          render();
+          return;
+        }
         // 玩家完成派遣 → 轮到电脑派遣
         render();
         later(function () { aiAssign(); }, 350);
         return;
       }
+      startResolve();
+    }
+    function startResolve() {
       state.phase = 'resolve';
       state.resolveIdx = 0;
       log('— 第 ' + state.round + ' 轮 · 结算行动 —');
       render();
+      netEmit();
       later(resolveNext, 400);
     }
 
@@ -520,7 +581,12 @@
         var prod = p.agriculture; p.food += prod;
         if (prod) log((p.isAI ? '电脑' : '你') + '的农田产出 ' + prod + ' 食物');
       });
-      // AI 先自动决定喂食
+      if (isHost()) {
+        // 联机：房主先喂自己，再由访客喂；逐个决策
+        beginFeedDecision(0);
+        return;
+      }
+      // AI 先自动决定喂食（单机）
       var ai = A();
       var aiNeed = ai.workers - ai.food;
       if (aiNeed > 0) {
@@ -528,16 +594,24 @@
         if (aiNeed >= 4 || totalRes(ai) < aiNeed) { ai.score -= 10; log('电脑食物不足，扣 10 分'); }
         else { payFoodWithRes(ai, aiNeed); log('电脑用 ' + aiNeed + ' 资源喂养部落'); }
       } else ai.food -= ai.workers;
-      // 玩家喂食决策
-      var me = P();
+      beginFeedDecision(0);
+    }
+    function beginFeedDecision(pi) {
+      var me = state.players[pi];
       var need = me.workers - me.food;
       if (need > 0) {
-        state.pendingDecision = { kind: 'feed', need: need, pi: 0 };
+        state.pendingDecision = { kind: 'feed', need: need, pi: pi };
         render();
       } else {
         me.food -= me.workers;
-        afterFeed();
+        feedAdvance(pi);
       }
+    }
+    function feedAdvance(pi) {
+      if (isHost()) {
+        if (pi === 0) beginFeedDecision(1); // 轮到访客喂食
+        else afterFeed();
+      } else afterFeed();
     }
     function payFoodWithRes(p, need) {
       var order = ['wood', 'brick', 'stone', 'gold'];
@@ -547,15 +621,15 @@
     }
     function confirmFeed(mode) {
       var d = state.pendingDecision; if (!d || d.kind !== 'feed') return;
-      var p = P();
+      var p = state.players[d.pi];
       if (mode === 'res') {
         if (totalRes(p) < d.need) { showDecisionError('资源不足，无法全部抵食物'); return; }
-        p.food = 0; payFoodWithRes(p, d.need); log('你用 ' + d.need + ' 资源喂养部落');
+        p.food = 0; payFoodWithRes(p, d.need); log('用 ' + d.need + ' 资源喂养部落');
       } else {
-        p.food = 0; p.score -= 10; log('你食物不足，扣 10 分');
+        p.food = 0; p.score -= 10; log('食物不足，扣 10 分');
       }
       state.pendingDecision = null;
-      afterFeed();
+      feedAdvance(d.pi);
     }
     function afterFeed() {
       // 检查结束
@@ -586,15 +660,33 @@
 
     /* ---------- 结束 ---------- */
     function endGame() {
+      if (state.ended) return;
       state.ended = true; state.phase = 'over';
       var f0 = finalScore(P()), f1 = finalScore(A());
       var win;
       if (f0.total !== f1.total) win = f0.total > f1.total;
       else win = f0.tiebreak >= f1.tiebreak; // 同分比人口+农业+工具
-      render();
-      log('游戏结束！你 ' + f0.total + ' 分 : 电脑 ' + f1.total + ' 分');
+      render(); // host 端 render 会 netEmit
+      if (isHost()) {
+        state._over = true;
+        net.onState(exportState());
+      }
       onEnd({ win: win, playerScore: f0.total, aiScore: f1.total, playerName: pname, round: state.round,
         detail: { me: f0, ai: f1 } });
+    }
+
+    /** 联机访客：接收房主状态，镜像后渲染；结算时各端自行算胜负 */
+    function applyState(raw) {
+      if (!raw) return;
+      state = importState(raw);
+      render();
+      if (state._over && !state._endedLocal) {
+        state._endedLocal = true;
+        var f0 = finalScore(P()), f1 = finalScore(A());
+        var win = f0.total !== f1.total ? f0.total > f1.total : f0.tiebreak >= f1.tiebreak;
+        onEnd({ win: win, playerScore: f0.total, aiScore: f1.total, playerName: pname, round: state.round,
+          detail: { me: f0, ai: f1 } });
+      }
     }
 
     /* ---------- AI 派遣 ---------- */
@@ -644,7 +736,7 @@
       var one = p.oneTimeTools.length ? ' <span class="sa-mini">一次性:' + p.oneTimeTools.join('+') + '</span>' : '';
       var pend = p.pendingAnyRes ? ' <span class="sa-mini">待领×' + p.pendingAnyRes + '</span>' : '';
       return '<div class="sa-pbar ' + (isMe ? 'sa-me' : 'sa-ai') + (state.startPlayer === (isMe ? 0 : 1) ? ' sa-start' : '') + '">' +
-        '<div class="sa-pbar-top"><span class="sa-pname">' + (isMe ? '👤 ' : '🤖 ') + esc(p.name) + '</span>' +
+        '<div class="sa-pbar-top"><span class="sa-pname">' + (net ? '👤 ' : (isMe ? '👤 ' : '🤖 ')) + esc(p.name) + '</span>' +
         '<span class="sa-pscore">' + p.score + ' <small>局中分</small></span></div>' +
         '<div class="sa-pstats">' +
         '<span title="工人">👷' + p.workers + '</span>' +
@@ -771,10 +863,11 @@
     function resultPanel() {
       var f0 = finalScore(P()), f1 = finalScore(A());
       var win = f0.total > f1.total || (f0.total === f1.total && f0.tiebreak >= f1.tiebreak);
+      var opp = net ? net.oppName : '电脑部落';
       return '<div class="sa-result">' +
-        '<div class="sa-result-icon">' + (win ? '🏆' : '🤖') + '</div>' +
-        '<h3>' + (win ? '你的部落获胜！' : '电脑部落获胜') + '</h3>' +
-        '<div class="sa-result-score">你 <b>' + f0.total + '</b> : <b>' + f1.total + '</b> 电脑</div>' +
+        '<div class="sa-result-icon">' + (win ? '🏆' : (net ? '😢' : '🤖')) + '</div>' +
+        '<h3>' + (win ? '你的部落获胜！' : opp + ' 获胜') + '</h3>' +
+        '<div class="sa-result-score">' + esc(P().name) + ' <b>' + f0.total + '</b> : <b>' + f1.total + '</b> ' + esc(opp) + '</div>' +
         '<div class="sa-result-detail"><div>你：局中 ' + f0.base + ' + 文明 ' + f0.civ + ' + 资源 ' + f0.res + '</div>' +
         '<div>电脑：局中 ' + f1.base + ' + 文明 ' + f1.civ + ' + 资源 ' + f1.res + '</div></div>' +
         '<button class="btn btn-primary" data-restart>再来一局</button>' +
@@ -806,24 +899,61 @@
         window.__saAny = {};
         RES.forEach(function (r) { window.__saAny[r.key] = 0; });
       }
+      if (isHost()) netEmit();
     }
 
     /* ---------- 事件绑定 ---------- */
+    // 访客把派遣变更即时发给房主；决策类动作也以指令发送（pi 已在镜像后指向访客自身=0）
+    function guestAdjust(locId, delta) {
+      var p = P(), cur = p.assign[locId] || 0;
+      if (delta > 0) {
+        if (locMaxFor(0, locId) <= 0) return;
+        p.assign[locId] = cur + 1;
+      } else {
+        var next = cur - 1;
+        if (next <= 0) delete p.assign[locId]; else p.assign[locId] = next;
+      }
+      render();
+      net.onCommand('assign_delta', { locId: locId, delta: delta });
+    }
     function bind() {
-      mount.querySelectorAll('[data-inc]').forEach(function (el) { el.onclick = function () { adjust(el.getAttribute('data-inc'), 1); }; });
-      mount.querySelectorAll('[data-dec]').forEach(function (el) { el.onclick = function () { adjust(el.getAttribute('data-dec'), -1); }; });
+      var inc = function (el) { return isGuest() ? guestAdjust(el, 1) : adjust(el, 1); };
+      var dec = function (el) { return isGuest() ? guestAdjust(el, -1) : adjust(el, -1); };
+      mount.querySelectorAll('[data-inc]').forEach(function (el) { el.onclick = function () { inc(el.getAttribute('data-inc')); }; });
+      mount.querySelectorAll('[data-dec]').forEach(function (el) { el.onclick = function () { dec(el.getAttribute('data-dec')); }; });
       mount.querySelectorAll('[data-sp]').forEach(function (el) { el.onclick = function () {
         var id = el.getAttribute('data-sp');
         var need = id === 'breed' ? 2 : 1;
-        adjust(id, need);
+        if (isGuest()) { guestAdjust(id, need); }
+        else adjust(id, need);
       }; });
-      mount.querySelectorAll('[data-civassign]').forEach(function (el) { el.onclick = function () { adjust('civ' + el.getAttribute('data-civassign'), 1); }; });
-      mount.querySelectorAll('[data-stackassign]').forEach(function (el) { el.onclick = function () { adjust('stack' + el.getAttribute('data-stackassign'), 1); }; });
-      var fa = mount.querySelector('[data-finish-assign]'); if (fa) fa.onclick = finishAssign;
-      var sa = mount.querySelector('[data-skip-assign]'); if (sa) sa.onclick = function () { P().assign = {}; finishAssign(); };
-      var db = mount.querySelector('[data-dec-buyb]'); if (db) db.onclick = function () { confirmBuyBuilding(+db.getAttribute('data-dec-buyb'), null); };
-      var dc = mount.querySelector('[data-dec-buyc]'); if (dc) dc.onclick = function () { confirmBuyCiv(+dc.getAttribute('data-dec-buyc')); };
-      var ds = mount.querySelector('[data-dec-skip]'); if (ds) ds.onclick = skipDecision;
+      mount.querySelectorAll('[data-civassign]').forEach(function (el) { el.onclick = function () {
+        var v = 'civ' + el.getAttribute('data-civassign');
+        if (isGuest()) guestAdjust(v, 1); else adjust(v, 1);
+      }; });
+      mount.querySelectorAll('[data-stackassign]').forEach(function (el) { el.onclick = function () {
+        var v = 'stack' + el.getAttribute('data-stackassign');
+        if (isGuest()) guestAdjust(v, 1); else adjust(v, 1);
+      }; });
+      var fa = mount.querySelector('[data-finish-assign]'); if (fa) fa.onclick = function () { finishAssign(); };
+      var sa = mount.querySelector('[data-skip-assign]'); if (sa) sa.onclick = function () {
+        if (isGuest()) { net.onCommand('assign_skip', {}); P().assign = {}; render(); }
+        else { P().assign = {}; finishAssign(); }
+      };
+      var db = mount.querySelector('[data-dec-buyb]'); if (db) db.onclick = function () {
+        var si = +db.getAttribute('data-dec-buyb');
+        if (isGuest()) net.onCommand('decision', { kind: 'build', stack: si, any: null });
+        else confirmBuyBuilding(si, null);
+      };
+      var dc = mount.querySelector('[data-dec-buyc]'); if (dc) dc.onclick = function () {
+        var ci = +dc.getAttribute('data-dec-buyc');
+        if (isGuest()) net.onCommand('decision', { kind: 'civ', civ: ci });
+        else confirmBuyCiv(ci);
+      };
+      var ds = mount.querySelector('[data-dec-skip]'); if (ds) ds.onclick = function () {
+        if (isGuest()) net.onCommand('decision', { kind: 'skip' });
+        else skipDecision();
+      };
       mount.querySelectorAll('[data-anydec]').forEach(function (el) { el.onclick = function () {
         var parts = el.getAttribute('data-anydec').split(',');
         var key = parts[0], delta = +parts[1];
@@ -836,8 +966,17 @@
         window.__saAny[key] = next;
         updateAnyPanel();
       }; });
-      var da = mount.querySelector('[data-dec-buyany]'); if (da) da.onclick = function () { confirmBuyBuilding(+da.getAttribute('data-dec-buyany'), window.__saAny); };
-      mount.querySelectorAll('[data-feed]').forEach(function (el) { el.onclick = function () { decisionErr = ''; confirmFeed(el.getAttribute('data-feed')); }; });
+      var da = mount.querySelector('[data-dec-buyany]'); if (da) da.onclick = function () {
+        var si = +da.getAttribute('data-dec-buyany');
+        if (isGuest()) net.onCommand('decision', { kind: 'build', stack: si, any: clone(window.__saAny) });
+        else confirmBuyBuilding(si, window.__saAny);
+      };
+      mount.querySelectorAll('[data-feed]').forEach(function (el) { el.onclick = function () {
+        decisionErr = '';
+        var mode = el.getAttribute('data-feed');
+        if (isGuest()) net.onCommand('decision', { kind: 'feed', mode: mode });
+        else confirmFeed(mode);
+      }; });
       var rs = mount.querySelector('[data-restart]'); if (rs) rs.onclick = function () { start(mount); };
     }
     function adjust(locId, delta) {
@@ -865,18 +1004,66 @@
       var se = mount.querySelector('#sa_any_score'); if (se) se.textContent = score;
     }
 
+    /* ---------- 联机：房主接收访客指令 ---------- */
+    function handleCommand(cmd) {
+      if (!isHost() || !state || !cmd) return;
+      var d = state.pendingDecision;
+      if (cmd.t === 'assign_delta') {
+        if (state.phase !== 'assign') return;
+        var p = A(), loc = cmd.locId, delta = cmd.delta;
+        var cur = p.assign[loc] || 0;
+        if (delta > 0) {
+          if (locMaxFor(1, loc) <= 0) return;
+          p.assign[loc] = cur + 1;
+        } else {
+          var next = cur - 1;
+          if (next <= 0) delete p.assign[loc]; else p.assign[loc] = next;
+        }
+        render();
+      } else if (cmd.t === 'assign') {
+        if (state.phase !== 'assign') return;
+        A().assign = cmd.assign || {};
+        state.netAssignDone = state.netAssignDone || [false, false];
+        state.netAssignDone[1] = true;
+        state.message = net.oppName + ' 已完成派遣';
+        render();
+        if (state.netAssignDone[0]) startResolve();
+      } else if (cmd.t === 'assign_skip') {
+        if (state.phase !== 'assign') return;
+        A().assign = {};
+        state.netAssignDone = state.netAssignDone || [false, false];
+        state.netAssignDone[1] = true;
+        render();
+        if (state.netAssignDone[0]) startResolve();
+      } else if (cmd.t === 'decision') {
+        if (!d || d.pi !== 1) return; // 只接受访客座位(1)的决策
+        if (cmd.kind === 'build') confirmBuyBuilding(cmd.stack, cmd.any || null);
+        else if (cmd.kind === 'civ') confirmBuyCiv(cmd.civ);
+        else if (cmd.kind === 'skip') skipDecision();
+        else if (cmd.kind === 'feed') confirmFeed(cmd.mode);
+      }
+    }
+
     /* ---------- 生命周期 ---------- */
     function start(el) {
       clearTimers();
       decisionErr = '';
       mount = el || mount;
-      state = makeState({ playerName: pname });
+      state = makeState({ playerName: pname, net: config.net });
+      if (isGuest()) {
+        // 访客等待房主发牌
+        rootGuestWait();
+        return;
+      }
       state.log = ['— 第 1 轮 · 派遣工人 —', '用 +/− 派遣工人，完成后点击「完成派遣」'];
       render();
     }
+    function rootGuestWait() {
+      if (mount) mount.innerHTML = '<div class="net-wait">⏳ 等待房主开始对局…</div>';
+    }
     function destroy() { clearTimers(); if (mount) mount.innerHTML = ''; }
 
-    return { start: start, destroy: destroy };
+    return { start: start, destroy: destroy, applyState: applyState, handleCommand: handleCommand };
   }
 
   global.StoneAge = { createGame: createGame };
