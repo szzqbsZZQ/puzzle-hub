@@ -3,7 +3,7 @@
  * 流程：大厅创建/加入 → 房间等待 → 双方就绪 → 开始游戏 → 结算
  *
  * 璀璨宝石：对称状态同步（双方各自 applyState 对端广播的镜像状态）
- * 石器时代：房主权威（访客发 cmd，房主广播 state，访客 applyState）
+ * 石器时代 / 卡卡颂：房主权威（访客发 cmd，房主广播 state，访客 applyState）
  * 点灯竞速：各自独立解题，广播进度与答案
  * ============================================================ */
 
@@ -11,14 +11,14 @@ let mpRoom = null;          // NetRoom 实例
 let mpGame = null;          // 当前游戏实例
 let mpMe = null;            // { id, name }
 let mpRole = null;          // 'host' | 'guest'
-let mpGameType = null;      // splendor | stoneage | lightup
+let mpGameType = null;      // splendor | stoneage | carcassonne | lightup
 let mpStarted = false;
 let mpOpponent = null;      // { id, name, role }
 let mpOppReady = false;
 let mpMyReady = false;
 let mpLightupList = [];
 
-const MP_GAME_NAMES = { splendor: '璀璨宝石', stoneage: '石器时代', lightup: '点灯竞速' };
+const MP_GAME_NAMES = { splendor: '璀璨宝石', stoneage: '石器时代', carcassonne: '卡卡颂', lightup: '点灯竞速' };
 
 /* ---------- 初始化 ---------- */
 (async function init() {
@@ -143,13 +143,13 @@ function bindRoomEvents() {
         startGame(env.data.payload);
       }
     } else if (env.t === 'state') {
-      // 石器时代：房主权威状态 → 访客镜像渲染
+      // 石器时代 / 卡卡颂：房主权威状态 → 访客镜像渲染
       if (mpRole === 'guest' && !isMe && mpGame && mpGame.applyState) mpGame.applyState(env.data.state);
     } else if (env.t === 'sp_state') {
       // 璀璨宝石：对端广播的镜像状态
       if (!isMe && mpGame && mpGame.applyState) mpGame.applyState(env.data.state);
     } else if (env.t === 'cmd') {
-      // 石器时代：访客指令 → 房主执行
+      // 石器时代 / 卡卡颂：访客指令 → 房主执行
       if (mpRole === 'host' && !isMe && mpGame && mpGame.handleCommand) mpGame.handleCommand(env.data);
     }
   });
@@ -220,6 +220,8 @@ function startGame(payload) {
     startSplendor(mount, oppName);
   } else if (mpGameType === 'stoneage') {
     startStoneage(mount, oppName);
+  } else if (mpGameType === 'carcassonne') {
+    startCarcassonne(mount, oppName);
   } else if (mpGameType === 'lightup') {
     startLightup(mount, oppName, payload && payload.puzzle);
   }
@@ -246,6 +248,24 @@ function startStoneage(mount, oppName) {
   mpGame = StoneAge.createGame({
     playerName: mpMe.name,
     onEnd: (r) => onGameEnd(r, 'stoneage'),
+    net: {
+      enabled: true,
+      mySide: isHost ? 'host' : 'guest',
+      oppName: oppName,
+      hostName: isHost ? mpMe.name : oppName,
+      guestName: isHost ? oppName : mpMe.name,
+      onState: (s) => { if (isHost && mpRoom) mpRoom.send('state', { state: s }); },
+      onCommand: (t, d) => { if (!isHost && mpRoom) mpRoom.send('cmd', Object.assign({ t: t }, d || {})); },
+    },
+  });
+  mpGame.start(mount);
+}
+
+function startCarcassonne(mount, oppName) {
+  const isHost = mpRole === 'host';
+  mpGame = Carcassonne.createGame({
+    playerName: mpMe.name,
+    onEnd: (r) => onGameEnd(r, 'carcassonne'),
     net: {
       enabled: true,
       mySide: isHost ? 'host' : 'guest',

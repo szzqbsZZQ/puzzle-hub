@@ -80,57 +80,116 @@
     return s;
   }
 
-  /* ---------- 卡牌模板 ---------- */
-  const CARD_TEMPLATES = {
-    1: [
-      { cost: { white: 1, blue: 1, green: 1 }, discount: 'red',   points: 0 },
-      { cost: { blue: 1, green: 1, red: 1 },   discount: 'black', points: 0 },
-      { cost: { green: 1, red: 1, black: 1 },  discount: 'white', points: 0 },
-      { cost: { red: 1, black: 1, white: 1 },  discount: 'blue',  points: 0 },
-      { cost: { black: 1, white: 1, blue: 1 }, discount: 'green', points: 0 },
-      { cost: { white: 2, blue: 1 },           discount: 'green', points: 1 },
-      { cost: { blue: 2, red: 1 },             discount: 'black', points: 1 },
-      { cost: { green: 2, black: 1 },          discount: 'white', points: 1 },
-      { cost: { red: 2, white: 1 },            discount: 'blue',  points: 1 },
-      { cost: { black: 2, green: 1 },          discount: 'red',   points: 1 },
-    ],
-    2: [
-      { cost: { white: 2, blue: 2, green: 1 }, discount: 'red',   points: 1 },
-      { cost: { blue: 2, green: 2, red: 1 },   discount: 'black', points: 1 },
-      { cost: { green: 2, red: 2, black: 1 },  discount: 'white', points: 1 },
-      { cost: { red: 2, black: 2, white: 1 },  discount: 'blue',  points: 1 },
-      { cost: { black: 2, white: 2, blue: 1 }, discount: 'green', points: 1 },
-      { cost: { white: 3, blue: 2 },           discount: 'green', points: 2 },
-      { cost: { green: 3, red: 2 },            discount: 'red',   points: 2 },
-      { cost: { red: 3, white: 2 },            discount: 'blue',  points: 2 },
-      { cost: { black: 3, blue: 2 },           discount: 'black', points: 2 },
-      { cost: { white: 2, green: 2, red: 2 },  discount: 'white', points: 2 },
-    ],
-    3: [
-      { cost: { white: 3, blue: 3, green: 2 }, discount: 'red',   points: 2 },
-      { cost: { blue: 3, green: 3, red: 2 },   discount: 'black', points: 2 },
-      { cost: { green: 3, red: 3, black: 2 },  discount: 'white', points: 2 },
-      { cost: { red: 3, black: 3, white: 2 },  discount: 'blue',  points: 2 },
-      { cost: { black: 3, white: 3, blue: 2 }, discount: 'green', points: 2 },
-      { cost: { white: 4, blue: 3 },           discount: 'green', points: 3 },
-      { cost: { green: 4, red: 3 },            discount: 'red',   points: 3 },
-      { cost: { red: 4, black: 3 },            discount: 'black', points: 3 },
-      { cost: { white: 3, blue: 3, green: 3, red: 3 }, discount: 'white', points: 4 },
-      { cost: { blue: 3, green: 3, red: 3, black: 3 },  discount: 'blue',  points: 4 },
-    ],
-  };
-  const DECK_SIZE = { 1: 40, 2: 30, 3: 20 };
+  /* ============================================================
+   * 原版数据（Space Cowboys《Splendor》基础版）
+   * 90 张发展卡：一级 40 / 二级 30 / 三级 20，每色各 18 张
+   * 10 位贵族：5 张 4+4 型、5 张 3+3+3 型，各值 3 分
+   * ============================================================ */
+  /* 原版 90 张发展卡（Space Cowboys 基础版，按等级分组） */
+  const ORIGINAL_CARDS = [
+    { discount: "black", cost: {"green": 1, "white": 1, "red": 1, "blue": 1}, tier: 1, points: 0 },
+    { discount: "black", cost: {"green": 1, "white": 1, "red": 1, "blue": 2}, tier: 1, points: 0 },
+    { discount: "black", cost: {"blue": 2, "red": 1, "white": 2}, tier: 1, points: 0 },
+    { discount: "black", cost: {"blue": 2, "green": 2, "white": 3}, tier: 2, points: 1 },
+    { discount: "black", cost: {"green": 2, "red": 1}, tier: 1, points: 0 },
+    { discount: "black", cost: {"white": 2, "green": 2}, tier: 1, points: 0 },
+    { discount: "black", cost: {"green": 3}, tier: 1, points: 0 },
+    { discount: "black", cost: {"green": 3, "black": 2, "white": 3}, tier: 2, points: 1 },
+    { discount: "black", cost: {"red": 3, "black": 1, "green": 1}, tier: 1, points: 0 },
+    { discount: "black", cost: {"blue": 4}, tier: 1, points: 1 },
+    { discount: "black", cost: {"green": 4, "red": 2, "blue": 1}, tier: 2, points: 2 },
+    { discount: "black", cost: {"green": 5, "red": 3}, tier: 2, points: 2 },
+    { discount: "black", cost: {"green": 5, "white": 3, "red": 3, "blue": 3}, tier: 3, points: 3 },
+    { discount: "black", cost: {"white": 5}, tier: 2, points: 2 },
+    { discount: "black", cost: {"black": 6}, tier: 2, points: 3 },
+    { discount: "black", cost: {"red": 6, "black": 3, "green": 3}, tier: 3, points: 4 },
+    { discount: "black", cost: {"red": 7}, tier: 3, points: 4 },
+    { discount: "black", cost: {"red": 7, "black": 3}, tier: 3, points: 5 },
+    { discount: "blue", cost: {"red": 1, "white": 1, "black": 1, "green": 1}, tier: 1, points: 0 },
+    { discount: "blue", cost: {"red": 1, "black": 4, "white": 2}, tier: 2, points: 2 },
+    { discount: "blue", cost: {"white": 1, "black": 2}, tier: 1, points: 0 },
+    { discount: "blue", cost: {"green": 2, "black": 2}, tier: 1, points: 0 },
+    { discount: "blue", cost: {"green": 2, "red": 2, "white": 1}, tier: 1, points: 0 },
+    { discount: "blue", cost: {"green": 2, "red": 3, "blue": 2}, tier: 2, points: 1 },
+    { discount: "blue", cost: {"red": 2, "white": 1, "black": 1, "green": 1}, tier: 1, points: 0 },
+    { discount: "blue", cost: {"black": 3}, tier: 1, points: 0 },
+    { discount: "blue", cost: {"blue": 3, "black": 3, "white": 6}, tier: 3, points: 4 },
+    { discount: "blue", cost: {"green": 3, "red": 1, "blue": 1}, tier: 1, points: 0 },
+    { discount: "blue", cost: {"green": 3, "black": 3, "blue": 2}, tier: 2, points: 1 },
+    { discount: "blue", cost: {"red": 3, "white": 3, "black": 5, "green": 3}, tier: 3, points: 3 },
+    { discount: "blue", cost: {"red": 4}, tier: 1, points: 1 },
+    { discount: "blue", cost: {"blue": 5}, tier: 2, points: 2 },
+    { discount: "blue", cost: {"white": 5, "blue": 3}, tier: 2, points: 2 },
+    { discount: "blue", cost: {"blue": 6}, tier: 2, points: 3 },
+    { discount: "blue", cost: {"white": 7}, tier: 3, points: 4 },
+    { discount: "blue", cost: {"white": 7, "blue": 3}, tier: 3, points: 5 },
+    { discount: "green", cost: {"red": 1, "white": 1, "black": 1, "blue": 1}, tier: 1, points: 0 },
+    { discount: "green", cost: {"red": 1, "white": 1, "black": 2, "blue": 1}, tier: 1, points: 0 },
+    { discount: "green", cost: {"blue": 2, "black": 1, "white": 4}, tier: 2, points: 2 },
+    { discount: "green", cost: {"blue": 2, "red": 2}, tier: 1, points: 0 },
+    { discount: "green", cost: {"green": 2, "red": 3, "white": 3}, tier: 2, points: 1 },
+    { discount: "green", cost: {"red": 2, "black": 2, "blue": 1}, tier: 1, points: 0 },
+    { discount: "green", cost: {"white": 2, "blue": 1}, tier: 1, points: 0 },
+    { discount: "green", cost: {"blue": 3, "green": 1, "white": 1}, tier: 1, points: 0 },
+    { discount: "green", cost: {"blue": 3, "black": 2, "white": 2}, tier: 2, points: 1 },
+    { discount: "green", cost: {"red": 3}, tier: 1, points: 0 },
+    { discount: "green", cost: {"red": 3, "white": 5, "black": 3, "blue": 3}, tier: 3, points: 3 },
+    { discount: "green", cost: {"black": 4}, tier: 1, points: 1 },
+    { discount: "green", cost: {"blue": 5, "green": 3}, tier: 2, points: 2 },
+    { discount: "green", cost: {"green": 5}, tier: 2, points: 2 },
+    { discount: "green", cost: {"blue": 6, "green": 3, "white": 3}, tier: 3, points: 4 },
+    { discount: "green", cost: {"green": 6}, tier: 2, points: 3 },
+    { discount: "green", cost: {"blue": 7}, tier: 3, points: 4 },
+    { discount: "green", cost: {"blue": 7, "green": 3}, tier: 3, points: 5 },
+    { discount: "red", cost: {"green": 1, "white": 1, "black": 1, "blue": 1}, tier: 1, points: 0 },
+    { discount: "red", cost: {"green": 1, "black": 2, "white": 2}, tier: 1, points: 0 },
+    { discount: "red", cost: {"green": 1, "white": 2, "black": 1, "blue": 1}, tier: 1, points: 0 },
+    { discount: "red", cost: {"red": 1, "black": 3, "white": 1}, tier: 1, points: 0 },
+    { discount: "red", cost: {"blue": 2, "green": 1}, tier: 1, points: 0 },
+    { discount: "red", cost: {"red": 2, "black": 3, "white": 2}, tier: 2, points: 1 },
+    { discount: "red", cost: {"red": 2, "black": 3, "blue": 3}, tier: 2, points: 1 },
+    { discount: "red", cost: {"white": 2, "red": 2}, tier: 1, points: 0 },
+    { discount: "red", cost: {"green": 3, "white": 3, "black": 3, "blue": 5}, tier: 3, points: 3 },
+    { discount: "red", cost: {"white": 3}, tier: 1, points: 0 },
+    { discount: "red", cost: {"white": 3, "black": 5}, tier: 2, points: 2 },
+    { discount: "red", cost: {"blue": 4, "green": 2, "white": 1}, tier: 2, points: 2 },
+    { discount: "red", cost: {"white": 4}, tier: 1, points: 1 },
+    { discount: "red", cost: {"black": 5}, tier: 2, points: 2 },
+    { discount: "red", cost: {"green": 6, "red": 3, "blue": 3}, tier: 3, points: 4 },
+    { discount: "red", cost: {"red": 6}, tier: 2, points: 3 },
+    { discount: "red", cost: {"green": 7}, tier: 3, points: 4 },
+    { discount: "red", cost: {"green": 7, "red": 3}, tier: 3, points: 5 },
+    { discount: "white", cost: {"blue": 1, "black": 1, "white": 3}, tier: 1, points: 0 },
+    { discount: "white", cost: {"red": 1, "blue": 1, "black": 1, "green": 1}, tier: 1, points: 0 },
+    { discount: "white", cost: {"red": 1, "blue": 1, "black": 1, "green": 2}, tier: 1, points: 0 },
+    { discount: "white", cost: {"blue": 2, "black": 2}, tier: 1, points: 0 },
+    { discount: "white", cost: {"green": 2, "black": 1, "blue": 2}, tier: 1, points: 0 },
+    { discount: "white", cost: {"red": 2, "black": 1}, tier: 1, points: 0 },
+    { discount: "white", cost: {"red": 2, "black": 2, "green": 3}, tier: 2, points: 1 },
+    { discount: "white", cost: {"blue": 3}, tier: 1, points: 0 },
+    { discount: "white", cost: {"blue": 3, "red": 3, "white": 2}, tier: 2, points: 1 },
+    { discount: "white", cost: {"red": 3, "black": 6, "white": 3}, tier: 3, points: 4 },
+    { discount: "white", cost: {"white": 3, "black": 7}, tier: 3, points: 5 },
+    { discount: "white", cost: {"green": 4}, tier: 1, points: 1 },
+    { discount: "white", cost: {"red": 4, "black": 2, "green": 1}, tier: 2, points: 2 },
+    { discount: "white", cost: {"red": 5}, tier: 2, points: 2 },
+    { discount: "white", cost: {"red": 5, "black": 3}, tier: 2, points: 2 },
+    { discount: "white", cost: {"red": 5, "blue": 3, "black": 3, "green": 3}, tier: 3, points: 3 },
+    { discount: "white", cost: {"white": 6}, tier: 2, points: 3 },
+    { discount: "white", cost: {"black": 7}, tier: 3, points: 4 },
+  ];
+
   const NOBLE_TEMPLATES = [
-    { require: { white: 3, blue: 3 }, points: 3 },
-    { require: { blue: 3, green: 3 }, points: 3 },
-    { require: { green: 3, red: 3 }, points: 3 },
-    { require: { red: 3, black: 3 }, points: 3 },
-    { require: { black: 3, white: 3 }, points: 3 },
-    { require: { white: 4 }, points: 3 },
-    { require: { blue: 4 }, points: 3 },
-    { require: { green: 4 }, points: 3 },
-    { require: { red: 4 }, points: 3 },
-    { require: { black: 4 }, points: 3 },
+    { name: '玛丽·斯图亚特',   require: { green: 4, red: 4 },          points: 3 },
+    { name: '马基雅维利',     require: { white: 4, blue: 4 },         points: 3 },
+    { name: '伊莎贝拉一世',   require: { black: 4, white: 4 },        points: 3 },
+    { name: '苏莱曼大帝',     require: { green: 4, blue: 4 },         points: 3 },
+    { name: '亨利八世',       require: { red: 4, black: 4 },          points: 3 },
+    { name: '查理五世',       require: { white: 3, red: 3, black: 3 },points: 3 },
+    { name: '凯瑟琳·德·美第奇', require: { blue: 3, green: 3, red: 3 }, points: 3 },
+    { name: '布列塔尼的安妮', require: { white: 3, blue: 3, green: 3 },points: 3 },
+    { name: '伊丽莎白',       require: { white: 3, blue: 3, black: 3 },points: 3 },
+    { name: '弗朗索瓦一世',   require: { green: 3, red: 3, black: 3 }, points: 3 },
   ];
 
   function shuffle(arr) {
@@ -141,16 +200,12 @@
     }
     return a;
   }
+  /** 从原版卡表按等级取牌并洗牌 */
   function buildDeck(tier) {
-    const tpl = CARD_TEMPLATES[tier];
-    const n = DECK_SIZE[tier];
-    const cards = [];
-    for (let i = 0; i < n; i++) {
-      const t = tpl[i % tpl.length];
-      cards.push(Object.assign({}, t, { id: 't' + tier + '-' + i, tier: tier, cost: Object.assign({}, t.cost) }));
-    }
-    return shuffle(cards);
+    return shuffle(ORIGINAL_CARDS.filter(c => c.tier === tier).map((c, i) =>
+      Object.assign({}, c, { id: 't' + tier + '-' + i, cost: Object.assign({}, c.cost) })));
   }
+
   function emptyGems() {
     const o = {}; GEM_KEYS.forEach(k => o[k] = 0); return o;
   }
@@ -282,14 +337,17 @@
       const colorCount = {}; COLOR_KEYS.forEach(k => colorCount[k] = 0);
       owned.cards.forEach(c => { if (c.discount) colorCount[c.discount] += 1; });
       const got = [];
-      state.nobles.slice().forEach(n => {
+      // 原版：每回合最多获得 1 位贵族（同时满足多位时任选其一）
+      for (let i = 0; i < state.nobles.length; i++) {
+        const n = state.nobles[i];
         const ok = Object.keys(n.require).every(k => colorCount[k] >= n.require[k]);
         if (ok) {
           owned.nobles.push(n);
-          state.nobles.splice(state.nobles.indexOf(n), 1);
+          state.nobles.splice(i, 1);
           got.push(n);
+          break;
         }
-      });
+      }
       return got;
     }
 
@@ -316,16 +374,24 @@
       got.forEach(n => addLog((side === 'player' ? '你' : '电脑') + '获得贵族卡 +' + n.points + ' 分'));
       return true;
     }
-    function reserveCard(side, card) {
+    /** 预定发展卡：card 为市场明牌；若传 tier 则从该等级牌堆顶盲抽一张 */
+    function reserveCard(side, card, blindTier) {
       if (state[side].reserved.length >= 3) return false;
-      const tier = card.tier;
-      const idx = state.market[tier].findIndex(c => c && c.id === card.id);
-      if (idx < 0) return false;
-      state.market[tier].splice(idx, 1);
-      state[side].reserved.push(card);
+      let picked = card;
+      if (blindTier) {
+        if (!state.decks[blindTier] || !state.decks[blindTier].length) return false;
+        picked = state.decks[blindTier].pop();
+      } else {
+        const tier = picked && picked.tier;
+        const idx = state.market[tier] ? state.market[tier].findIndex(c => c && c.id === picked.id) : -1;
+        if (idx < 0) return false;
+        state.market[tier].splice(idx, 1);
+        fillMarket(tier);
+      }
+      state[side].reserved.push(picked);
+      // 原版：预定是获得黄金的唯一途径；黄金不足时仍可预定
       if (state.bank.gold > 0) { state.bank.gold -= 1; state[side].gems.gold += 1; }
-      fillMarket(tier);
-      return true;
+      return picked;
     }
 
     /* ---------- 10 枚上限：AI 自动丢弃 ---------- */
@@ -382,8 +448,8 @@
         avail.sort((a, b) => want[b] - want[a]);
         const picks = avail.slice(0, 3);
         if (picks.length) takeGems('ai', picks, 1);
-        else if (state.bank.gold > 0) takeGems('ai', ['gold'], 1);
-        addLog('电脑拿走了 ' + (picks.length ? picks.map(k => GEM_MAP[k].name).join('、') : '黄金'));
+        // 原版：黄金只能通过「保留发展卡」获得，不能直接拿取
+        addLog('电脑拿走了 ' + (picks.length ? picks.map(k => GEM_MAP[k].name).join('、') : '宝石'));
       }
       aiTrimGems();
     }
@@ -425,13 +491,23 @@
     function noCardsLeft() {
       return [1, 2, 3].every(t => state.decks[t].length === 0 && state.market[t].filter(Boolean).length === 0);
     }
+    /** 原版胜负：分高者胜；同分买卡少者胜；再同则手牌宝石少者胜 */
+    function decideWinner() {
+      const p = scoreOf('player');
+      const a = scoreOf('ai');
+      if (p !== a) return p > a;
+      const pc = state.player.cards.length, ac = state.ai.cards.length;
+      if (pc !== ac) return pc < ac;
+      const pg = gemTotal(state.player.gems), ag = gemTotal(state.ai.gems);
+      if (pg !== ag) return pg < ag;
+      return true; // 完全相同视为平局，双方都判胜
+    }
     function finish() {
       if (ended) return;
       ended = true;
       const p = scoreOf('player');
       const a = scoreOf('ai');
-      // 同分买卡少者胜
-      const win = p !== a ? p > a : state.player.cards.length <= state.ai.cards.length;
+      const win = decideWinner();
       state.message = win ? '🎉 你赢了！' : (net ? net.oppName : '电脑') + '获胜，再接再厉！';
       render();
       if (net) {
@@ -453,7 +529,7 @@
         ended = true;
         const p = scoreOf('player');
         const a = scoreOf('ai');
-        const win = p !== a ? p > a : state.player.cards.length <= state.ai.cards.length;
+        const win = decideWinner();
         setTimeout(function () {
           onEnd({ win: win, playerScore: p, aiScore: a, playerName: playerName, moves: state.moves, targetScore: targetScore });
         }, 300);
@@ -494,6 +570,7 @@
       if (where === 'noble') {
         return '<div class="sg-noble ' + (ctx.claimed ? 'sg-noble-claimed' : '') + '">' +
           '<div class="sg-noble-head"><span class="sg-noble-pts">👑 +' + card.points + '</span></div>' +
+          (card.name ? '<div class="sg-noble-name">' + esc(card.name) + '</div>' : '') +
           '<div class="sg-noble-req">需要 ' + requireChips(card.require) + '</div>' +
           (ctx.claimed ? '<div class="sg-noble-tag">已获得</div>' : '') + '</div>';
       }
@@ -569,7 +646,10 @@
             '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>';
         } else if (state.phase === 'reserve') {
           actionHtml = '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>' +
-            '<span class="sg-tip">点一张明牌预定（得 1 枚黄金）</span>';
+            '<span class="sg-tip">点一张明牌预定，或盲抽牌堆顶：</span>' +
+            '<button class="btn btn-ghost btn-sm" data-act="reserve-deck" data-tier="1">盲抽 Lv1</button>' +
+            '<button class="btn btn-ghost btn-sm" data-act="reserve-deck" data-tier="2">盲抽 Lv2</button>' +
+            '<button class="btn btn-ghost btn-sm" data-act="reserve-deck" data-tier="3">盲抽 Lv3</button>';
         } else if (state.phase === 'discard') {
           actionHtml = '<button class="btn btn-primary" data-act="discard-done" ' + (state.discardLeft > 0 ? 'disabled' : '') + '>完成丢弃</button>' +
             '<span class="sg-tip">还需丢弃 ' + state.discardLeft + ' 枚</span>';
@@ -583,7 +663,9 @@
         const p = state.pending;
         let desc = '';
         if (p.type === 'buy') desc = '确认花宝石购买这张 <b>' + p.card.points + ' 分</b>发展卡？';
-        else if (p.type === 'reserve') desc = '确认预定这张 <b>' + p.card.points + ' 分</b>发展卡？将获得 1 枚黄金。';
+        else if (p.type === 'reserve') desc = p.blindTier
+          ? '确认从 <b>Lv.' + p.blindTier + '</b> 牌堆顶盲抽一张预定？' + (p.hadGold ? '将获得 1 枚黄金。' : '（黄金已空）')
+          : '确认预定这张 <b>' + p.card.points + ' 分</b>发展卡？' + (p.hadGold ? '将获得 1 枚黄金。' : '（黄金已空）');
         else if (p.type === 'take') desc = '确认拿取 <b>' + p.keys.map(k => GEM_MAP[k].name + '×' + p.countEach).join('、') + '</b>？';
         confirmHtml = '<div class="sg-confirm"><span>⚠️ ' + desc + '</span>' +
           '<div><button class="btn btn-ghost btn-sm" data-act="confirm-no">取消</button>' +
@@ -687,8 +769,10 @@
                 afterPlayerAction();
               }
             } else if (p.type === 'reserve') {
-              if (reserveCard('player', p.card)) {
-                addLog('你预定了一张 ' + p.card.points + ' 分卡并获得 1 枚黄金');
+              const got = reserveCard('player', p.card, p.blindTier);
+              if (got) {
+                const goldTxt = state.bank.gold >= 0 && p.hadGold ? '并获得 1 枚黄金' : '';
+                addLog('你预定了一张 ' + got.points + ' 分卡' + goldTxt);
                 state.message = '预定成功，轮到' + oppLabel;
                 state.phase = 'normal';
                 afterPlayerAction();
@@ -735,7 +819,12 @@
             render();
           } else if (act === 'ask-take') {
             if (!state.takeSel.length) { state.message = '请先选择宝石'; render(); return; }
-            if (state.takeMode === 'diff' && state.takeSel.length !== 3) { state.message = '需选满 3 种不同颜色'; render(); return; }
+            // 原版：若场上不足 3 种颜色，可只取 2 种甚至 1 种
+            if (state.takeMode === 'diff') {
+              const availColors = COLOR_KEYS.filter(k => state.bank[k] > 0).length;
+              const need = Math.min(3, availColors);
+              if (state.takeSel.length < need) { state.message = '需选满 ' + need + ' 种不同颜色（场上仅剩 ' + availColors + ' 种）'; render(); return; }
+            }
             if (state.takeMode === 'same' && state.takeSel.length !== 1) { state.message = '需选 1 种颜色'; render(); return; }
             state.pending = { type: 'take', keys: state.takeSel.slice(), countEach: state.takeMode === 'same' ? 2 : 1 };
             render();
@@ -746,13 +835,20 @@
             if (!card) return;
             if (state.phase === 'reserve') {
               if (state.player.reserved.length >= 3) { state.message = '预定已达上限（3 张）'; render(); return; }
-              state.pending = { type: 'reserve', card: card, from: 'market' };
+              state.pending = { type: 'reserve', card: card, from: 'market', hadGold: state.bank.gold > 0 };
               render();
               return;
             }
             if (state.phase !== 'normal') return;
             if (!canAfford('player', card)) { state.message = '宝石不够，买不起这张牌'; render(); return; }
             state.pending = { type: 'buy', card: card, from: 'market' };
+            render();
+          } else if (act === 'reserve-deck') {
+            if (state.phase !== 'reserve') return;
+            if (state.player.reserved.length >= 3) { state.message = '预定已达上限（3 张）'; render(); return; }
+            const tier = parseInt(el.getAttribute('data-tier'), 10);
+            if (!state.decks[tier] || !state.decks[tier].length) { state.message = '该等级牌库已空'; render(); return; }
+            state.pending = { type: 'reserve', card: null, blindTier: tier, hadGold: state.bank.gold > 0 };
             render();
           } else if (act === 'buy-reserved') {
             if (state.phase !== 'normal') return;

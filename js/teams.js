@@ -7,6 +7,7 @@ let allTeams = [];
 let myTeams = [];
 let splendorGame = null;
 let stoneageGame = null;
+let carcassonneGame = null;
 let activeGame = 'splendor';
 
 /* ---------- Tab 切换 ---------- */
@@ -21,7 +22,7 @@ function initTabs() {
     tabs[key].btn.classList.add('active');
     tabs[key].view.classList.remove('hidden');
     if (key === 'rank') { renderRank(); renderHistory(); }
-    if (key === 'game') { if (activeGame === 'stoneage') ensureStoneage(); else ensureGame(); }
+    if (key === 'game') ensureActiveGame();
   };
   tabs.team.btn.onclick = () => activate('team');
   tabs.game.btn.onclick = () => activate('game');
@@ -40,8 +41,13 @@ function switchGame(name) {
   document.querySelectorAll('.game-switch-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-game') === name));
   $('gameSplendor').classList.toggle('hidden', name !== 'splendor');
   $('gameStoneage').classList.toggle('hidden', name !== 'stoneage');
-  if (name === 'splendor') ensureGame();
-  else ensureStoneage();
+  $('gameCarcassonne').classList.toggle('hidden', name !== 'carcassonne');
+  ensureActiveGame();
+}
+function ensureActiveGame() {
+  if (activeGame === 'stoneage') ensureStoneage();
+  else if (activeGame === 'carcassonne') ensureCarcassonne();
+  else ensureGame();
 }
 
 /* ---------- 我的团队 ---------- */
@@ -215,6 +221,14 @@ function ensureStoneage() {
   });
   stoneageGame.start($('stoneageMount'));
 }
+function ensureCarcassonne() {
+  if (carcassonneGame) return;
+  carcassonneGame = Carcassonne.createGame({
+    playerName: playerDisplayName(),
+    onEnd: (r) => onGameEnd(r, '卡卡颂'),
+  });
+  carcassonneGame.start($('carcassonneMount'));
+}
 
 /** 一局结束：记录对局 + 积分（通用） */
 async function onGameEnd(result, gameName) {
@@ -261,8 +275,9 @@ async function onGameEnd(result, gameName) {
   $('resultClose').onclick = () => $('teamModal').classList.add('hidden');
   $('resultAgain').onclick = () => {
     $('teamModal').classList.add('hidden');
-    if (gameName === '石器时代') stoneageGame.start($('stoneageMount'));
-    else splendorGame.start($('splendorMount'));
+    if (gameName === '石器时代' && stoneageGame) stoneageGame.start($('stoneageMount'));
+    else if (gameName === '卡卡颂' && carcassonneGame) carcassonneGame.start($('carcassonneMount'));
+    else if (splendorGame) splendorGame.start($('splendorMount'));
   };
 }
 
@@ -318,7 +333,7 @@ async function renderHistory() {
         const w = (s.scores || []).find(x => x.is_winner);
         if (w) winner = w.user_id === (currentUser && currentUser.id) ? '你获胜' : '玩家获胜';
       } catch (e) {}
-      const icon = /石器时代/.test(s.game_name || '') ? '🗿' : '💎';
+      const icon = /卡卡颂/.test(s.game_name || '') ? '🏰' : (/石器时代/.test(s.game_name || '') ? '🗿' : '💎');
       return `<div class="history-row">
         <div class="history-icon">${icon}</div>
         <div class="history-info">

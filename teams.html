@@ -80,6 +80,7 @@
       <div class="game-switcher">
         <button class="game-switch-btn active" data-game="splendor">💎 璀璨宝石</button>
         <button class="game-switch-btn" data-game="stoneage">🗿 石器时代</button>
+        <button class="game-switch-btn" data-game="carcassonne">🏰 卡卡颂</button>
       </div>
 
       <!-- 璀璨宝石 -->
@@ -139,6 +140,35 @@
         </div>
       </div>
 
+      <!-- 卡卡颂 -->
+      <div id="gameCarcassonne" class="game-wrap hidden">
+        <div class="game-intro panel">
+          <div class="game-intro-head">
+            <div class="game-logo">🏰</div>
+            <div>
+              <h2>卡卡颂 <span class="game-en">Carcassonne</span></h2>
+              <p>经典德式拼图桌游 · 人机对战 · 72 张原版地块 · 终局比总分</p>
+            </div>
+          </div>
+          <details class="game-rules">
+            <summary>📖 玩法规则（点开查看）</summary>
+            <div class="rules-body">
+              <p>每回合<b>抽一张地块 → 旋转后放到版图上（同接同）→ 可选派 1 枚米宝</b>。草原接草原、道路接道路、城市接城市。每人 7 枚米宝。</p>
+              <ol>
+                <li><b>骑士(🏰 城市)</b>：城市围墙合拢即完成，每块 2 分 + 每枚盾徽 2 分。</li>
+                <li><b>路霸(🛤️ 道路)</b>：道路两端封闭即完成，每块 1 分。</li>
+                <li><b>僧侣(⛪ 修道院)</b>：周围 8 格被填满即完成，连同自身共 9 分。</li>
+                <li><b>农夫(🌾 草原)</b>：终局计分，每接触 1 座已完成的城市得 3 分。</li>
+              </ol>
+              <p>完成的地形立即计分并收回米宝；同一地形上米宝最多者独得全额，并列则并列者各得全额。牌堆放完后进入终局：未完成的城市/道路/修道院每块 1 分（城市盾徽 1 分），再加农夫草地分。<b>总分最高者获胜</b>，获胜 +30 分、参与 +10 分计入团队积分榜。</p>
+            </div>
+          </details>
+        </div>
+        <div class="panel game-panel">
+          <div id="carcassonneMount"></div>
+        </div>
+      </div>
+
       <div class="panel game-team-panel">
         <div class="form-row game-team-row">
           <label>本局积分计入团队：</label>
@@ -181,6 +211,7 @@
   <script src="js/common.js"></script>
   <script src="js/splendor.js"></script>
   <script src="js/stoneage.js"></script>
+  <script src="js/carcassonne.js"></script>
   <script src="js/teams.js"></script>
 </body>
 </html>
