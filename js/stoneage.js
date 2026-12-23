@@ -115,8 +115,7 @@
           reward: CIV_REWARDS[(id * 3) % CIV_REWARDS.length] });
       });
     });
-    // 保证每个 tier 都有足够牌（重排 tier 均衡）
-    deck.forEach(function (card, i) { card.tier = (i % 4) + 1; });
+    // 原版：文明牌为 36 张洗匀牌堆，费用按牌位 1~4 决定，不绑定在牌上
     return shuffle(deck);
   }
 
@@ -137,8 +136,8 @@
     var deck = makeCivDeck();
     var slots = [null, null, null, null];
     for (var t = 1; t <= 4; t++) {
-      var idx = deck.findIndex(function (c) { return c.tier === t; });
-      if (idx >= 0) slots[t - 1] = { card: deck.splice(idx, 1)[0] };
+      var initCard = deck.pop();
+      if (initCard) { initCard.slotCost = t; slots[t - 1] = { card: initCard }; }
     }
     var bld = shuffle(BUILDING_TEMPLATES).slice(0, 14);
     var stacks = [ bld.slice(0, 7).map(function (b, i) { return Object.assign({ id: 'b' + i }, clone(b)); }),
@@ -150,6 +149,7 @@
       round: 1, startPlayer: 0, phase: 'assign',
       players: [makePlayer(hostNm, false), makePlayer(guestNm, guestAI)],
       civDeck: deck, civSlots: slots, stacks: stacks,
+      toolStock: { 1: 3, 2: 3, 3: 3, 4: 3 }, // 原版工具点数 1~4，取最高可用
       gameEndPending: false, ended: false,
       log: [], pendingDecision: null,
       netAssignDone: (config.net && config.net.enabled) ? [false, false] : null,
@@ -160,13 +160,17 @@
   /* ---------- 规则工具 ---------- */
   function totalRes(p) { return p.res.wood + p.res.brick + p.res.stone + p.res.gold; }
   function handTotal(p) { return totalRes(p) + p.food; }
-  function addTool(p, pts) {
-    if (p.tools.length < 3) { p.tools.push(pts); }
-    else {
-      var minI = 0; for (var i = 1; i < p.tools.length; i++) if (p.tools[i] < p.tools[minI]) minI = i;
-      if (p.tools[minI] < 4) p.tools[minI] += 1;
-      else p.oneTimeTools.push(pts); // 全满则转为一次性工具
-    }
+  /** 原版：从工具堆取当前最高点数（1~4），永久工具上限 3 件，超出转一次性工具 */
+  function takeTool(st, p) {
+    var pts = 1;
+    for (var v = 4; v >= 1; v--) { if (st.toolStock[v] > 0) { pts = v; break; } }
+    if (st.toolStock[pts] > 0) st.toolStock[pts] -= 1;
+    if (p.tools.length < 3) p.tools.push(pts);
+    else p.oneTimeTools.push(pts);
+    return pts;
+  }
+  function addTool(st, p, pts) {
+    for (var i = 0; i < (pts || 1); i++) takeTool(st, p);
   }
   // 选择最优工具组合，使 floor((base+sum)/div) 最大，且用点最少
   function bestTools(base, div, p, usedPerm) {
@@ -195,7 +199,7 @@
       }
     });
   }
-  function cardCost(card) { return card.tier; }
+  function cardCost(card) { return card.slotCost || card.tier || 1; }
   function canAffordCard(p, card) { return totalRes(p) >= cardCost(card); }
   function payCost(p, card) {
     var need = cardCost(card);
@@ -328,27 +332,26 @@
       var rem = p.workers - Object.keys(p.assign).reduce(function (s, k) { return s + p.assign[k]; }, 0);
       if (rem <= 0) return 0;
       var occ = locOccupant(locId);
-      // 2 人局：采集地每处最多 1 位玩家；独占地点全局唯一
-      if (occ && occ.player !== playerIdx) return 0;
       var isGather = GATHER.some(function (g) { return g.id === locId; });
       var isSpecial = SPECIAL.some(function (s) { return s.id === locId; });
       var isCiv = locId.indexOf('civ') === 0;
       var isStack = locId.indexOf('stack') === 0;
       var cap;
       if (isGather) {
-        var g = GATHER.filter(function (x) { return x.id === locId; })[0];
-        cap = g.cap - (occ ? occ.count : 0);
+        if (locId === 'hunt') {
+          // 狩猎场：双方共用 7 个圆环
+          cap = 7 - (occ ? occ.count : 0);
+        } else {
+          // 2 人局：森林/泥地/采石场/河流，每位玩家每处最多 1 人（双方可同区各 1 人）
+          cap = (p.assign[locId] || 0) >= 1 ? 0 : 1;
+        }
       } else if (isSpecial) {
         var sp = SPECIAL.filter(function (x) { return x.id === locId; })[0];
-        cap = sp.cap - (occ ? occ.count : 0);
-        if (sp.id === 'workshop' || sp.id === 'farm' || sp.id === 'breed') {
-          // 2-3 人局：工坊/农田/繁衍合计只能占 2 处
-          if (!occ && specialUsedCount() >= 2) cap = 0;
-        }
-        // 繁衍须由同一玩家一次派出 2 名
-        if (sp.id === 'breed') cap = rem >= 2 ? 2 : 0;
+        cap = occ ? 0 : sp.cap;
+        if (!occ && specialUsedCount() >= 2) cap = 0; // 工坊/农田/繁衍合计最多占 2 处
+        if (sp.id === 'breed') cap = rem >= 2 ? cap : 0; // 繁衍须一次派出 2 名
       } else if (isCiv || isStack) {
-        cap = occ ? 0 : 1;
+        cap = occ ? 0 : 1; // 每张文明牌/每座建筑仅容 1 人，全局独占
       } else cap = 0;
       return Math.min(rem, Math.max(0, cap));
     }
@@ -434,7 +437,7 @@
         log((p.isAI ? '电脑' : '你') + '在' + g.name + '掷出 [' + dice.join(',') + ']=' + base +
           (bt.add ? ' +工具' + bt.add : '') + '，获得 ' + gain + ' ' + g.name.replace(/场|淘金/, ''));
       } else if (locId === 'workshop') {
-        addTool(p, 1);
+        addTool(state, p, 1);
         log((p.isAI ? '电脑' : '你') + '在工坊获得/升级了工具 [' + p.tools.join(',') + ']');
       } else if (locId === 'farm') {
         p.agriculture = Math.min(10, p.agriculture + 1);
@@ -511,7 +514,7 @@
       if (r.type === 'direct') {
         p.food += r.food; RES.forEach(function (x) { p.res[x.key] += (r[x.key] || 0); });
         p.score += r.points; p.agriculture = Math.min(10, p.agriculture + r.agri);
-        if (r.tool) addTool(p, r.tool);
+        if (r.tool) addTool(state, p, r.tool);
       } else if (r.type === 'onetimetool') {
         p.oneTimeTools.push(r.points);
       } else if (r.type === 'anyres') {
@@ -542,7 +545,7 @@
       else if (face === 2) p.res.brick++;
       else if (face === 3) p.res.stone++;
       else if (face === 4) p.res.gold++;
-      else if (face === 5) addTool(p, 1);
+      else if (face === 5) addTool(state, p, 1);
       else if (face === 6) p.agriculture = Math.min(10, p.agriculture + 1);
     }
 
@@ -635,16 +638,17 @@
       // 检查结束
       if (state.gameEndPending) { endGame(); return; }
       // 换轮：文明牌左移 + 补满
+      // 原版：保留的文明牌左移，再从牌堆依次翻开补满右侧空位，费用按牌位 1~4
       var kept = state.civSlots.filter(function (s) { return s; }).map(function (s) { return s.card; });
       var newSlots = [null, null, null, null];
       kept.forEach(function (c, i) { newSlots[i] = { card: c }; });
       var cannot = false;
       for (var i = 0; i < 4; i++) {
         if (!newSlots[i]) {
-          var tier = i + 1;
-          var idx = state.civDeck.findIndex(function (c) { return c.tier === tier; });
-          if (idx < 0) { cannot = true; break; }
-          newSlots[i] = { card: state.civDeck.splice(idx, 1)[0] };
+          var nextCard = state.civDeck.pop();
+          if (!nextCard) { cannot = true; break; }
+          nextCard.slotCost = i + 1;
+          newSlots[i] = { card: nextCard };
         }
       }
       state.civSlots = newSlots;

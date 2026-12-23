@@ -604,10 +604,7 @@
         const sel = state.takeSel.indexOf(k) >= 0;
         const disabled = bank[k] <= 0 ? 'sg-empty' : '';
         let pickable = '';
-        if (state.phase === 'take') {
-          if (state.takeMode === 'diff' && k !== 'gold' && bank[k] > 0) pickable = 'sg-pickable';
-          if (state.takeMode === 'same' && k !== 'gold' && bank[k] >= 4) pickable = 'sg-pickable';
-        }
+        if (state.phase === 'take' && k !== 'gold' && bank[k] > 0) pickable = 'sg-pickable';
         return '<button class="sg-gem sg-bank-gem ' + disabled + ' ' + pickable + ' ' + (sel ? 'sg-selected' : '') + '" ' +
           'data-act="take" data-gem="' + k + '" title="' + g.name + ' ×' + bank[k] + '">' +
           gemSvg(k) + '<b>' + bank[k] + '</b></button>';
@@ -639,10 +636,15 @@
             '<button class="btn btn-ghost" data-act="phase-reserve">🃏 预定发展卡</button>' +
             '<span class="sg-tip">直接点发展卡购买</span>';
         } else if (state.phase === 'take') {
+          const sel = state.takeSel || [];
+          const isSame = state.takeMode === 'same' && sel.length === 1;
+          let hint;
+          if (isSame) hint = '已选同色 2 枚（' + GEM_MAP[sel[0]].name + '×2）';
+          else if (sel.length >= 3) hint = '已选 3 种不同颜色各 1 枚';
+          else hint = '点宝石选择：不同色最多 3 种，再点同色一次可改拿 2 枚（银行≥4）· 已选 ' + sel.length + '/3';
           actionHtml =
-            '<button class="btn ' + (state.takeMode === 'diff' ? 'btn-primary' : 'btn-ghost') + '" data-act="mode-diff">3 种不同各 1 枚</button>' +
-            '<button class="btn ' + (state.takeMode === 'same' ? 'btn-primary' : 'btn-ghost') + '" data-act="mode-same">同色 2 枚（银行≥4）</button>' +
-            (state.takeMode ? '<button class="btn btn-primary" data-act="ask-take">确认选择</button>' : '') +
+            '<span class="sg-tip sg-take-hint">' + hint + '</span>' +
+            '<button class="btn btn-primary" data-act="ask-take">确认拿取</button>' +
             '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>';
         } else if (state.phase === 'reserve') {
           actionHtml = '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>' +
@@ -792,41 +794,42 @@
 
           if (act === 'phase-take') {
             state.phase = 'take'; state.takeMode = null; state.takeSel = [];
-            state.message = '选择取宝石方式'; render();
+            state.message = '点宝石选不同色（最多 3 种），再点已选色可改拿同色 2 枚（银行≥4）'; render();
           } else if (act === 'phase-reserve') {
             if (state.player.reserved.length >= 3) { state.message = '预定已达上限（3 张）'; render(); return; }
             state.phase = 'reserve'; state.message = '点击一张明牌预定它'; render();
-          } else if (act === 'mode-diff') {
-            state.takeMode = 'diff'; state.takeSel = []; state.message = '点选 3 种不同颜色的宝石'; render();
-          } else if (act === 'mode-same') {
-            state.takeMode = 'same'; state.takeSel = []; state.message = '点选 1 种银行≥4 的宝石（将拿 2 枚）'; render();
           } else if (act === 'cancel-phase') {
             state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
             state.message = '你的回合：取宝石 / 购买发展卡 / 预定发展卡'; render();
           } else if (act === 'take') {
-            if (state.phase !== 'take' || !state.takeMode) return;
+            // 统一拿宝石行动：点不同色凑 3 种；再次点已选色（银行≥4）自动切为同色 2 枚
+            if (state.phase !== 'take') return;
             const k = el.getAttribute('data-gem');
-            if (k === 'gold') return;
-            if (state.takeMode === 'diff') {
-              if (state.bank[k] <= 0) return;
-              const i = state.takeSel.indexOf(k);
-              if (i >= 0) state.takeSel.splice(i, 1);
-              else if (state.takeSel.length < 3) state.takeSel.push(k);
+            if (k === 'gold' || state.bank[k] <= 0) return;
+            const sel = state.takeSel;
+            const i = sel.indexOf(k);
+            if (i >= 0) {
+              if (state.bank[k] >= 4) { state.takeMode = 'same'; state.takeSel = [k]; }
+              else { state.takeMode = 'diff'; sel.splice(i, 1); }
             } else {
-              if (state.bank[k] < 4) return;
-              state.takeSel = state.takeSel[0] === k ? [] : [k];
+              if (state.takeMode === 'same') { state.takeMode = 'diff'; state.takeSel = [k]; }
+              else if (sel.length < 3) { state.takeMode = 'diff'; sel.push(k); }
+              else { state.message = '最多选 3 种不同颜色；再点已选颜色可改为拿 2 枚'; }
             }
             render();
           } else if (act === 'ask-take') {
-            if (!state.takeSel.length) { state.message = '请先选择宝石'; render(); return; }
-            // 原版：若场上不足 3 种颜色，可只取 2 种甚至 1 种
-            if (state.takeMode === 'diff') {
+            const sel = state.takeSel || [];
+            if (!sel.length) { state.message = '请先点选宝石'; render(); return; }
+            if (state.takeMode === 'same' && sel.length === 1) {
+              if (state.bank[sel[0]] < 4) { state.message = '该色银行不足 4 枚，不能拿 2 枚'; render(); return; }
+              state.pending = { type: 'take', keys: [sel[0]], countEach: 2 };
+            } else {
+              // 原版：若场上不足 3 种颜色，可只取 2 种甚至 1 种
               const availColors = COLOR_KEYS.filter(k => state.bank[k] > 0).length;
               const need = Math.min(3, availColors);
-              if (state.takeSel.length < need) { state.message = '需选满 ' + need + ' 种不同颜色（场上仅剩 ' + availColors + ' 种）'; render(); return; }
+              if (sel.length < need) { state.message = '需选满 ' + need + ' 种不同颜色（场上仅剩 ' + availColors + ' 种）'; render(); return; }
+              state.pending = { type: 'take', keys: sel.slice(), countEach: 1 };
             }
-            if (state.takeMode === 'same' && state.takeSel.length !== 1) { state.message = '需选 1 种颜色'; render(); return; }
-            state.pending = { type: 'take', keys: state.takeSel.slice(), countEach: state.takeMode === 'same' ? 2 : 1 };
             render();
           } else if (act === 'buy-market') {
             const t = parseInt(el.getAttribute('data-tier'), 10);

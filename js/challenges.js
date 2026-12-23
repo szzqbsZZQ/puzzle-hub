@@ -21,7 +21,7 @@ function shuffleBatch() {
   visibleChallenges = arr.slice(0, BATCH_SIZE);
 }
 
-const diffLabel = { easy: '简单', medium: '中等', hard: '困难' };
+const diffLabel = { easy: '简单', medium: '中等', hard: '困难', master: '大师' };
 
 function difficultyBadge(d) {
   return `<span class="item-badge diff-${d}">${diffLabel[d] || d}</span>`;

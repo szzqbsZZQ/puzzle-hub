@@ -377,7 +377,15 @@ async function updateUsername(userId, newName) {
 }
 
 /* ---------- 点灯游戏 ---------- */
-/** 点灯题目列表（演示模式含种子题） */
+/** 合并本地海量题库（与数据库按编号去重，未执行 mass SQL 时也能立即游玩） */
+function mergeLocalLightupBank(list) {
+  const bank = (typeof window !== 'undefined' && window.LIGHTUP_BANK) || [];
+  const nums = new Set((list || []).map(x => x.number));
+  const extra = bank.filter(x => !nums.has(x.number));
+  return (list || []).concat(extra);
+}
+
+/** 点灯题目列表（演示模式含种子题 + 海量题库） */
 async function fetchLightupPuzzles() {
   if (IS_DEMO_MODE) {
     seedDemo();
@@ -394,17 +402,33 @@ async function fetchLightupPuzzles() {
         { id: 'l9', number: 9, title: '大师棋阵 ⑨', description: '最高难度：综合运用所有规则。', difficulty: 'hard', size: 6, points: 30, grid: [[{n:0},'w',{n:0},{n:1},'w',{n:1}],['w','w',{n:0},{n:0},'w','b'],['w','w','w',{n:0},'w','w'],[{n:2},'w','w','w','w','w'],[{n:0},{n:2},{n:0},'w','w','w'],['w','w','w','w','w','b']] }
       ]);
     }
-    return lsGet(K.LIGHTUP, []);
+    return mergeLocalLightupBank(lsGet(K.LIGHTUP, []));
   }
-  const { data, error } = await supabaseClient.from('lightup_puzzles')
-    .select('id, title, description, difficulty, grid, size, points, status')
+  let { data, error } = await supabaseClient.from('lightup_puzzles')
+    .select('id, title, description, difficulty, grid, size, points, status, number')
     .order('created_at', { ascending: false });
+  if (error && /number/.test(error.message || '')) {
+    // 兼容尚未执行 upgrade-phase3.sql 的数据库
+    const fallback = await supabaseClient.from('lightup_puzzles')
+      .select('id, title, description, difficulty, grid, size, points, status')
+      .order('created_at', { ascending: false });
+    data = fallback.data; error = fallback.error;
+  }
   if (error) throw error;
-  return data || [];
+  return mergeLocalLightupBank(data || []);
 }
 
 /** 记录点灯通关 */
 async function recordLightupSolve(puzzleId, userId, moves) {
+  // 本地题库（非 UUID）在真实模式下记入 localStorage，避免外键报错
+  if (!IS_DEMO_MODE && String(puzzleId).indexOf('lb-') === 0) {
+    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
+    let rec = arr.find(x => x.puzzle_id === puzzleId && x.user_id === userId);
+    if (!rec) { rec = { puzzle_id: puzzleId, user_id: userId, moves, is_solved: true }; arr.push(rec); }
+    else { rec.moves = Math.min(rec.moves, moves); rec.is_solved = true; }
+    lsSet(K.LIGHTUP_ATTEMPTS, arr);
+    return rec;
+  }
   if (IS_DEMO_MODE) {
     seedDemo();
     const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
@@ -428,15 +452,21 @@ async function recordLightupSolve(puzzleId, userId, moves) {
   return data;
 }
 
-/** 我的点灯通关记录 */
+/** 我的点灯通关记录（真实模式同时合并本地题库进度） */
 async function fetchMyLightup(userId) {
   if (!userId) return {};
+  const map = {};
   if (IS_DEMO_MODE) {
     const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
-    const map = {}; arr.filter(a => a.user_id === userId).forEach(a => map[a.puzzle_id] = a); return map;
+    arr.filter(a => a.user_id === userId).forEach(a => map[a.puzzle_id] = a);
+    return map;
   }
   const { data } = await supabaseClient.from('lightup_attempts').select('*').eq('user_id', userId);
-  const map = {}; (data || []).forEach(a => map[a.puzzle_id] = a); return map;
+  (data || []).forEach(a => map[a.puzzle_id] = a);
+  const local = lsGet(K.LIGHTUP_ATTEMPTS, []);
+  local.filter(a => a.user_id === userId && String(a.puzzle_id).indexOf('lb-') === 0)
+    .forEach(a => { if (!map[a.puzzle_id]) map[a.puzzle_id] = a; });
+  return map;
 }
 
 /* ---------- 管理员专用 ---------- */

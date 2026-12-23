@@ -11,14 +11,14 @@ let mpRoom = null;          // NetRoom 实例
 let mpGame = null;          // 当前游戏实例
 let mpMe = null;            // { id, name }
 let mpRole = null;          // 'host' | 'guest'
-let mpGameType = null;      // splendor | stoneage | carcassonne | lightup
+let mpGameType = null;      // splendor | stoneage | carcassonne | wingspan | lightup
 let mpStarted = false;
 let mpOpponent = null;      // { id, name, role }
 let mpOppReady = false;
 let mpMyReady = false;
 let mpLightupList = [];
 
-const MP_GAME_NAMES = { splendor: '璀璨宝石', stoneage: '石器时代', carcassonne: '卡卡颂', lightup: '点灯竞速' };
+const MP_GAME_NAMES = { splendor: '璀璨宝石', stoneage: '石器时代', carcassonne: '卡卡颂', wingspan: '展翅翱翔', lightup: '点灯竞速' };
 
 /* ---------- 初始化 ---------- */
 (async function init() {
@@ -222,6 +222,8 @@ function startGame(payload) {
     startStoneage(mount, oppName);
   } else if (mpGameType === 'carcassonne') {
     startCarcassonne(mount, oppName);
+  } else if (mpGameType === 'wingspan') {
+    startWingspan(mount, oppName);
   } else if (mpGameType === 'lightup') {
     startLightup(mount, oppName, payload && payload.puzzle);
   }
@@ -266,6 +268,24 @@ function startCarcassonne(mount, oppName) {
   mpGame = Carcassonne.createGame({
     playerName: mpMe.name,
     onEnd: (r) => onGameEnd(r, 'carcassonne'),
+    net: {
+      enabled: true,
+      mySide: isHost ? 'host' : 'guest',
+      oppName: oppName,
+      hostName: isHost ? mpMe.name : oppName,
+      guestName: isHost ? oppName : mpMe.name,
+      onState: (s) => { if (isHost && mpRoom) mpRoom.send('state', { state: s }); },
+      onCommand: (t, d) => { if (!isHost && mpRoom) mpRoom.send('cmd', Object.assign({ t: t }, d || {})); },
+    },
+  });
+  mpGame.start(mount);
+}
+
+function startWingspan(mount, oppName) {
+  const isHost = mpRole === 'host';
+  mpGame = Wingspan.createGame({
+    playerName: mpMe.name,
+    onEnd: (r) => onGameEnd(r, 'wingspan'),
     net: {
       enabled: true,
       mySide: isHost ? 'host' : 'guest',

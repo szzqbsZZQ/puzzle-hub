@@ -111,7 +111,8 @@
     };
   }
 
-  const COLOR = { F: '#a8d98a', R: '#e9c46a', C: '#c94f4f' };
+  // BGA 风格配色：柔和草原绿、米白道路、沙色城镇、浅天蓝底
+  const COLOR = { F: '#8cc46a', F_LINE: '#7eb65d', ROAD_OUT: '#d9c3a5', ROAD_IN: '#fbf5ec', CITY: '#f0d5ad', CITY_LINE: '#b48955', MONO: '#f4e3c1' };
 
   function createGame(opts) {
     opts = opts || {};
@@ -638,49 +639,76 @@
 
     function tileSVG(t, size) {
       size = size || 64;
+      const uid = 'ca' + String(t.id || 'x').replace(/[^a-zA-Z0-9]/g, '') + 'r' + (t.rot || 0);
       let s = '<svg viewBox="0 0 100 100" width="' + size + '" height="' + size + '" class="ca-tile-svg">';
-      s += '<rect x="0" y="0" width="100" height="100" fill="' + COLOR.F + '" stroke="#5b8c3a" stroke-width="2"/>';
-      const cityEdges = {
-        0: 'M12,0 H88 V28 H12 Z',
-        1: 'M100,12 V88 H72 V12 Z',
-        2: 'M12,100 H88 V72 H12 Z',
-        3: 'M0,12 V88 H28 V12 Z',
-      };
-      [0, 1, 2, 3].forEach(e => { if (t.edges[e] === 'C') s += '<path d="' + cityEdges[e] + '" fill="' + COLOR.C + '" stroke="#8f2f2f" stroke-width="1.5"/>'; });
-      // 相邻城市边之间补一块连接，让连城视觉上是一整座
-      const cornerCity = [
-        { a: 0, b: 1, d: 'M72,0 H88 V28 H72 Z' },
-        { a: 1, b: 2, d: 'M72,72 H100 V88 H72 Z' },
-        { a: 2, b: 3, d: 'M12,72 H28 V100 H12 Z' },
-        { a: 3, b: 0, d: 'M0,0 H28 V28 H12 Z' },
-      ];
-      cornerCity.forEach(c => { if (t.edges[c.a] === 'C' && t.edges[c.b] === 'C') s += '<path d="' + c.d + '" fill="' + COLOR.C + '"/>'; });
-      // 四边全城填满中心
-      if (t.edges.every(e => e === 'C')) s += '<rect x="26" y="26" width="48" height="48" fill="' + COLOR.C + '"/>';
-      const roadPaths = { 0: 'M50,50 V0', 1: 'M50,50 H100', 2: 'M50,50 V100', 3: 'M50,50 H0' };
-      // 先画城市再画路：道路通进城时在城边截断更自然，这里统一中心放射
-      [0, 1, 2, 3].forEach(e => {
-        if (t.edges[e] !== 'R') return;
-        s += '<path d="' + roadPaths[e] + '" stroke="' + COLOR.R + '" stroke-width="12" fill="none"/>';
-        s += '<path d="' + roadPaths[e] + '" stroke="#b8860b" stroke-width="1.5" fill="none" stroke-dasharray="4,3"/>';
+      s += '<defs><clipPath id="' + uid + '"><rect x="0" y="0" width="100" height="100"/></clipPath></defs>';
+      // 草原底 + 极淡网格，相邻地块自然连成大片
+      s += '<g clip-path="url(#' + uid + ')">';
+      s += '<rect x="0" y="0" width="100" height="100" fill="' + COLOR.F + '"/>';
+      s += '<path d="M50,0 V100 M0,50 H100" stroke="' + COLOR.F_LINE + '" stroke-width="0.7" opacity="0.5"/>';
+      // 道路：外框(沙棕) + 内芯(米白)，相邻道路在边处无缝衔接
+      const roadOuter = { 0: 'M40,0 H60 V54 H40 Z', 1: 'M46,40 H100 V60 H46 Z', 2: 'M40,46 H60 V100 H40 Z', 3: 'M0,40 H54 V60 H0 Z' };
+      const roadInner = { 0: 'M44,0 H56 V52 H44 Z', 1: 'M48,44 H100 V56 H48 Z', 2: 'M44,48 H56 V100 H44 Z', 3: 'M0,44 H52 V56 H0 Z' };
+      [0, 1, 2, 3].forEach(e => { if (t.edges[e] === 'R') s += '<path d="' + roadOuter[e] + '" fill="' + COLOR.ROAD_OUT + '"/>'; });
+      [0, 1, 2, 3].forEach(e => { if (t.edges[e] === 'R') s += '<path d="' + roadInner[e] + '" fill="' + COLOR.ROAD_IN + '"/>'; });
+      if (t.edges.some(e => e === 'R')) s += '<rect x="44" y="44" width="12" height="12" fill="' + COLOR.ROAD_IN + '"/>';
+      // 城市：以每条城市边中点为中心的沙色圆形城镇，连城自动融合
+      const cityCenter = [[50, 0], [100, 50], [50, 100], [0, 50]];
+      const cityEdges = [0, 1, 2, 3].filter(e => t.edges[e] === 'C');
+      cityEdges.forEach(e => {
+        s += '<circle cx="' + cityCenter[e][0] + '" cy="' + cityCenter[e][1] + '" r="34" fill="' + COLOR.CITY + '" stroke="' + COLOR.CITY_LINE + '" stroke-width="2.2"/>';
       });
+      // 城镇小屋（每个城市组画一个）
+      (t.cityGroups || []).forEach(g => {
+        const e = g[0];
+        if (e == null) return;
+        const housePos = [[50, 16], [84, 50], [50, 84], [16, 50]][e];
+        s += '<g transform="translate(' + (housePos[0] - 7) + ',' + (housePos[1] - 6) + ')">' +
+          '<rect x="1" y="5" width="12" height="9" rx="1" fill="#fff7e6" stroke="#9c7446" stroke-width="1.2"/>' +
+          '<path d="M0,6 L7,0 L14,6 Z" fill="#c8644b" stroke="#9c7446" stroke-width="1"/>' +
+          '<rect x="5" y="9" width="4" height="5" fill="#9c7446"/></g>';
+      });
+      // 盾徽：小盾形
       if (t.shield) {
+        const se = cityEdges.length ? cityEdges[0] : 0;
+        const sp = cityCenter[se];
+        const sx = se === 1 ? sp[0] - 18 : (se === 3 ? sp[0] + 18 : sp[0]);
+        const sy = se === 2 ? sp[1] - 18 : (se === 0 ? sp[1] + 18 : sp[1]);
         for (let i = 0; i < t.shield; i++) {
-          const cx = t.shield === 1 ? 50 : (30 + i * 40);
-          s += '<circle cx="' + cx + '" cy="16" r="7" fill="#ffd166" stroke="#b8860b" stroke-width="1.5"/>';
+          const cx = sx + (i ? (se === 1 || se === 3 ? 0 : 14) : 0);
+          const cy = sy + (i ? (se === 1 || se === 3 ? 14 : 0) : 0);
+          s += '<path d="M' + (cx - 5) + ',' + (cy - 5) + ' H' + (cx + 5) + ' V' + (cy + 2) +
+            ' L' + cx + ',' + (cy + 8) + ' L' + (cx - 5) + ',' + (cy + 2) + ' Z" fill="#f2c14e" stroke="#a9761f" stroke-width="1.2"/>';
         }
       }
+      // 修道院：红顶小教堂
       if (t.mono === 'M') {
-        s += '<rect x="38" y="38" width="24" height="24" rx="3" fill="#f4e3c1" stroke="#8b5a2b" stroke-width="2"/>';
-        s += '<path d="M34,38 L50,26 L66,38 Z" fill="#a94442"/>';
-        s += '<rect x="46" y="48" width="8" height="14" fill="#8b5a2b"/>';
+        s += '<g transform="translate(36,36)">' +
+          '<rect x="2" y="12" width="24" height="18" rx="2" fill="#fbf3e2" stroke="#9c7446" stroke-width="1.8"/>' +
+          '<path d="M0,13 L14,2 L28,13 Z" fill="#c85448" stroke="#8e3a31" stroke-width="1.6"/>' +
+          '<rect x="11" y="20" width="6" height="10" rx="3" fill="#9c7446"/>' +
+          '<rect x="12" y="5" width="4" height="6" fill="#e8d8be"/></g>';
       }
-      s += '</svg>';
+      s += '</g></svg>';
       return s;
     }
 
-    function meepleSVG(color) {
-      return '<svg viewBox="0 0 30 34" width="20" height="23"><circle cx="15" cy="8" r="6" fill="' + color + '"/><path d="M5,30 Q5,16 15,16 Q25,16 25,30 Z" fill="' + color + '"/></svg>';
+    function meepleSVG(color, lying) {
+      if (lying) return '<svg viewBox="0 0 30 22" width="20" height="15"><ellipse cx="15" cy="11" rx="11" ry="8" fill="' + color + '" stroke="#ffffff" stroke-width="1.5"/></svg>';
+      return '<svg viewBox="0 0 30 34" width="20" height="23"><circle cx="15" cy="8" r="6" fill="' + color + '" stroke="#ffffff" stroke-width="1.4"/><path d="M5,30 Q5,16 15,16 Q25,16 25,30 Z" fill="' + color + '" stroke="#ffffff" stroke-width="1.4"/></svg>';
+    }
+
+    /** 米宝按所在特征落在城市/道路/修道院/草原的典型位置 */
+    function meeplePos(t, m) {
+      const type = (m.fid || '')[0];
+      if (type === 'c') {
+        const e = t.edges.findIndex(x => x === 'C');
+        const p = [[50, 18], [82, 50], [50, 82], [18, 50]][e < 0 ? 0 : e];
+        return { left: (p[0] - 10) + '%', top: (p[1] - 12) + '%', lying: false };
+      }
+      if (type === 'r') return { left: '40%', top: '40%', lying: false };
+      if (type === 'm') return { left: '40%', top: '44%', lying: false };
+      return { left: '5%', top: '5%', lying: true };
     }
 
     function render() {
@@ -697,6 +725,12 @@
         minX = Math.min(minX, x); maxX = Math.max(maxX, x);
         minY = Math.min(minY, y); maxY = Math.max(maxY, y);
       });
+      // 将所有合法放置点纳入边界并留出 1 格外边距，避免负坐标格溢出被状态条遮挡
+      if (state.validSpots) state.validSpots.forEach(s => {
+        minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x);
+        minY = Math.min(minY, s.y); maxY = Math.max(maxY, s.y);
+      });
+      minX -= 1; maxX += 1; minY -= 1; maxY += 1;
       const CELL = 66;
       const cols = maxX - minX + 1, rows = maxY - minY + 1;
 
@@ -707,7 +741,9 @@
         const left = (x - minX) * CELL, top = (y - minY) * CELL;
         boardHtml += '<div class="ca-board-tile" style="left:' + left + 'px;top:' + top + 'px">' + tileSVG(t, CELL - 2);
         (t.meeples || []).forEach(m => {
-          boardHtml += '<span class="ca-meeple ca-m-' + m.owner + '" title="' + esc(state.players[m.owner].name) + '">' + meepleSVG(meepleColor(m.owner)) + '</span>';
+          const pos = meeplePos(t, m);
+          boardHtml += '<span class="ca-meeple ca-m-' + m.owner + '" style="left:' + pos.left + ';top:' + pos.top +
+            '" title="' + esc(state.players[m.owner].name) + '">' + meepleSVG(meepleColor(m.owner), pos.lying) + '</span>';
         });
         boardHtml += '</div>';
       });

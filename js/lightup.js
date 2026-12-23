@@ -1,6 +1,6 @@
 /* ============================================================
  * 点灯游戏（Akari）界面逻辑
- * 依赖：akari.js（引擎）、store.js（数据）、common.js（公共）
+ * 依赖：akari.js（引擎）、lightup-bank.js（海量题库）、store.js（数据）、common.js（公共）
  * ============================================================ */
 
 let lightupList = [];
@@ -10,45 +10,78 @@ let luGrid = [];             // 归一化棋盘
 let luBulbs = new Set();     // 玩家放的灯泡 "r,c"
 let luMarks = new Set();     // 玩家标记（叉）"r,c"
 let luMoves = 0;             // 步数
+let luDiffFilter = 'all';    // all | easy | medium | hard | master
+let luPage = 1;              // 当前页
+const LU_PAGE_SIZE = 30;
 
 /** 加载点灯关卡列表 */
 async function loadLightupList() {
   const box = $('lightupList');
   try {
-    lightupList = await fetchLightupPuzzles();
-    // 按编号排序（无编号的排后面）
-    lightupList.sort((a, b) => (a.number || 999) - (b.number || 999));
+    const raw = await fetchLightupPuzzles();
+    // 按编号排序，无编号排后面
+    lightupList = raw.slice().sort((a, b) => {
+      const na = a.number || 99999, nb = b.number || 99999;
+      return na !== nb ? na - nb : String(a.id).localeCompare(String(b.id));
+    });
     if (!lightupList.length) {
       box.innerHTML = `<div class="empty-state">还没有点灯关卡</div>`;
       return;
     }
     const my = await fetchMyLightup(currentUser ? currentUser.id : null);
     luMyProgress = my || {};
-    box.innerHTML = lightupList.map(l => {
-      const done = my[l.id];
-      const num = l.number || '—';
-      return `<div class="lu-level ${done ? 'lu-done' : ''}" data-id="${l.id}" data-number="${l.number || ''}">
-        <span class="lu-num">${num}</span>
-        <div class="lu-level-info">
-          <strong>${escapeHtml(l.title)}</strong>
-          <div class="lu-level-meta">
-            ${difficultyBadge(l.difficulty)}
-            <span class="item-badge diff-easy">${l.size}×${l.size}</span>
-            <span class="item-badge diff-medium">+${l.points} 分</span>
-          </div>
-        </div>
-        <div>${done ? `<span class="solved-tag">✓ ${done.moves}步</span>` : '<span class="idea-count">未通关</span>'}</div>
-      </div>`;
-    }).join('');
-    box.querySelectorAll('.lu-level').forEach(el => {
-      el.onclick = () => selectLightup(el.getAttribute('data-id'));
-    });
+    const hint = $('luBankHint');
+    if (hint) {
+      const solved = lightupList.filter(l => luMyProgress[l.id]).length;
+      hint.textContent = `共 ${lightupList.length} 关 · 已通关 ${solved} 关 · 输入编号跳转或随机抽题（优先未通关）`;
+    }
     // 更新编号跳转输入框上限
     const jump = $('luJumpInput');
     const maxNum = Math.max.apply(null, lightupList.map(l => l.number || 0).concat([1]));
-    if (jump) jump.max = maxNum;
+    if (jump) { jump.max = maxNum; jump.placeholder = '1-' + maxNum; }
+    renderLightupList();
   } catch (e) {
     box.innerHTML = `<div class="empty-state">加载失败：${escapeHtml(e.message || e)}</div>`;
+  }
+}
+
+/** 渲染关卡列表（按难度筛选 + 分页） */
+function renderLightupList() {
+  const box = $('lightupList');
+  if (!box) return;
+  const filtered = luDiffFilter === 'all' ? lightupList : lightupList.filter(l => l.difficulty === luDiffFilter);
+  const pages = Math.max(1, Math.ceil(filtered.length / LU_PAGE_SIZE));
+  if (luPage > pages) luPage = pages;
+  const slice = filtered.slice((luPage - 1) * LU_PAGE_SIZE, luPage * LU_PAGE_SIZE);
+  box.innerHTML = slice.map(l => {
+    const done = luMyProgress[l.id];
+    const num = l.number || '—';
+    return `<div class="lu-level ${done ? 'lu-done' : ''} ${currentLightup && currentLightup.id === l.id ? 'selected' : ''}" data-id="${l.id}" data-number="${l.number || ''}">
+      <span class="lu-num">${num}</span>
+      <div class="lu-level-info">
+        <strong>${escapeHtml(l.title)}</strong>
+        <div class="lu-level-meta">
+          ${difficultyBadge(l.difficulty)}
+          <span class="item-badge diff-easy">${l.size}×${l.size}</span>
+          <span class="item-badge diff-medium">+${l.points} 分</span>
+        </div>
+      </div>
+      <div>${done ? `<span class="solved-tag">✓ ${done.moves}步</span>` : '<span class="idea-count">未通关</span>'}</div>
+    </div>`;
+  }).join('') || '<div class="empty-state">该难度暂无关卡</div>';
+  box.querySelectorAll('.lu-level').forEach(el => {
+    el.onclick = () => selectLightup(el.getAttribute('data-id'));
+  });
+  const pager = $('luPager');
+  if (pager) {
+    pager.innerHTML = filtered.length > LU_PAGE_SIZE
+      ? `<button class="btn btn-ghost btn-sm" id="luPrev" ${luPage <= 1 ? 'disabled' : ''}>‹ 上一页</button>
+         <span class="lu-pager-info">${luPage} / ${pages} · 共 ${filtered.length} 关</span>
+         <button class="btn btn-ghost btn-sm" id="luNext" ${luPage >= pages ? 'disabled' : ''}>下一页 ›</button>`
+      : `<span class="lu-pager-info">共 ${filtered.length} 关</span>`;
+    const prev = $('luPrev'), next = $('luNext');
+    if (prev) prev.onclick = () => { if (luPage > 1) { luPage--; renderLightupList(); } };
+    if (next) next.onclick = () => { if (luPage < pages) { luPage++; renderLightupList(); } };
   }
 }
 
@@ -59,8 +92,11 @@ function jumpToLightup() {
   if (!num || isNaN(num)) { showToast('请输入有效的关卡编号'); return; }
   const lv = lightupList.find(x => x.number === num);
   if (!lv) { showToast('没有编号 ' + num + ' 的关卡'); return; }
+  luDiffFilter = 'all';
+  document.querySelectorAll('.lu-filter-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-diff') === 'all'));
+  luPage = Math.floor(lightupList.indexOf(lv) / LU_PAGE_SIZE) + 1;
+  renderLightupList();
   selectLightup(lv.id);
-  // 滚动到棋盘
   const board = $('lightupBoard');
   if (board && board.scrollIntoView) board.scrollIntoView({ behavior: 'smooth', block: 'center' });
   showToast('已跳转到关卡 ' + num);
@@ -69,13 +105,16 @@ function jumpToLightup() {
 /** 随机换一题：优先未通关关卡，全通关则从全部随机 */
 function randomLightup() {
   if (!lightupList.length) { showToast('还没有可玩的关卡'); return; }
-  // 避免抽到当前这一关
   const others = lightupList.filter(l => l.id !== (currentLightup && currentLightup.id));
   const pool = others.length ? others : lightupList;
-  // 优先未通关
   const unsolved = pool.filter(l => !luMyProgress[l.id]);
-  const target = (unsolved.length ? unsolved : pool)[Math.floor(Math.random() * (unsolved.length ? unsolved.length : pool.length))];
+  const targetPool = unsolved.length ? unsolved : pool;
+  const target = targetPool[Math.floor(Math.random() * targetPool.length)];
   if (!target) return;
+  luDiffFilter = 'all';
+  document.querySelectorAll('.lu-filter-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-diff') === 'all'));
+  luPage = Math.floor(lightupList.indexOf(target) / LU_PAGE_SIZE) + 1;
+  renderLightupList();
   selectLightup(target.id);
   const board = $('lightupBoard');
   if (board && board.scrollIntoView) board.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -158,12 +197,14 @@ async function checkLightup() {
     box.innerHTML = `<div class="result-box result-no">❌ ${escapeHtml(result.reasons[0] || '还没完成')}</div>`;
     return;
   }
-  // 通关
   box.innerHTML = `<div class="result-box result-ok">🎉 点亮成功！用了 ${luMoves} 步</div>`;
   if (currentUser && currentLightup) {
     try {
       await recordLightupSolve(currentLightup.id, currentUser.id, luMoves);
-      showToast('通关记录已保存，+' + currentLightup.points + ' 分可计入排行榜');
+      const isLocal = currentLightup.localOnly || String(currentLightup.id).indexOf('lb-') === 0;
+      showToast(isLocal
+        ? '通关记录已保存（执行题库 SQL 后可计入数据库排行榜）'
+        : '通关记录已保存，+' + currentLightup.points + ' 分可计入排行榜');
       loadLightupList();
     } catch (e) {
       showToast('记录保存失败：' + (e.message || e));
@@ -182,4 +223,12 @@ function initLightup() {
   if (btn) btn.onclick = jumpToLightup;
   if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') jumpToLightup(); });
   if (rndBtn) rndBtn.onclick = randomLightup;
+  document.querySelectorAll('.lu-filter-btn').forEach(b => {
+    b.onclick = () => {
+      luDiffFilter = b.getAttribute('data-diff');
+      luPage = 1;
+      document.querySelectorAll('.lu-filter-btn').forEach(x => x.classList.toggle('active', x === b));
+      renderLightupList();
+    };
+  });
 }

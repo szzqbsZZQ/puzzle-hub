@@ -8,6 +8,7 @@ let myTeams = [];
 let splendorGame = null;
 let stoneageGame = null;
 let carcassonneGame = null;
+let wingspanGame = null;
 let activeGame = 'splendor';
 
 /* ---------- Tab 切换 ---------- */
@@ -42,11 +43,13 @@ function switchGame(name) {
   $('gameSplendor').classList.toggle('hidden', name !== 'splendor');
   $('gameStoneage').classList.toggle('hidden', name !== 'stoneage');
   $('gameCarcassonne').classList.toggle('hidden', name !== 'carcassonne');
+  $('gameWingspan').classList.toggle('hidden', name !== 'wingspan');
   ensureActiveGame();
 }
 function ensureActiveGame() {
   if (activeGame === 'stoneage') ensureStoneage();
   else if (activeGame === 'carcassonne') ensureCarcassonne();
+  else if (activeGame === 'wingspan') ensureWingspan();
   else ensureGame();
 }
 
@@ -88,7 +91,7 @@ function renderTeams() {
           <span class="spacer"></span>
           <button class="btn btn-ghost btn-sm" data-view="${t.id}">详情</button>
           ${joined
-            ? `<button class="btn btn-ghost btn-sm" data-leave="${t.id}">退出</button>`
+            ? `<button class="btn btn-primary btn-sm" data-battle="${t.id}">⚔️ 团队对战</button><button class="btn btn-ghost btn-sm" data-leave="${t.id}">退出</button>`
             : `<button class="btn btn-primary btn-sm" data-join="${t.id}">加入</button>`}
         </div>
       </div>`;
@@ -97,6 +100,7 @@ function renderTeams() {
   list.querySelectorAll('button[data-view]').forEach(b => b.onclick = () => openTeamDetail(b.getAttribute('data-view')));
   list.querySelectorAll('button[data-join]').forEach(b => b.onclick = () => doJoin(b.getAttribute('data-join')));
   list.querySelectorAll('button[data-leave]').forEach(b => b.onclick = () => doLeave(b.getAttribute('data-leave')));
+  list.querySelectorAll('button[data-battle]').forEach(b => b.onclick = () => startTeamBattle(b.getAttribute('data-battle')));
 }
 
 function renderMyTeams() {
@@ -118,9 +122,11 @@ function renderMyTeams() {
     <div class="my-team-row" data-rank="${t.id}">
       <div class="my-team-name">${escapeHtml(t.name)} ${t.role === 'leader' ? '👑' : ''}</div>
       <div class="my-team-actions">
+        <button class="btn btn-primary btn-sm" data-battle="${t.id}">⚔️ 对战</button>
         <button class="btn btn-ghost btn-sm" data-gorank="${t.id}">看积分榜</button>
       </div>
     </div>`).join('');
+  box.querySelectorAll('button[data-battle]').forEach(b => b.onclick = () => startTeamBattle(b.getAttribute('data-battle')));
   box.querySelectorAll('button[data-gorank]').forEach(b => b.onclick = () => {
     $('rankTeamSelect').value = b.getAttribute('data-gorank');
     window.__activateTeamTab('rank');
@@ -198,7 +204,36 @@ function fillTeamSelects() {
   const prev = rankSel.value;
   rankSel.innerHTML = `<option value="">请先选择一个团队</option>` + allOptions;
   if (prev && [...rankSel.options].some(o => o.value === prev)) rankSel.value = prev;
+  renderTeamBattleBanner();
 }
+
+/* ---------- 团队对战 ---------- */
+function renderTeamBattleBanner() {
+  const sel = $('gameTeamSelect');
+  if (!sel) return;
+  const team = myTeams.find(t => t.id === sel.value);
+  const desc = $('teamBattleDesc');
+  if (desc) desc.textContent = team
+    ? `正在为「${team.name}」而战 · 本局胜负与积分将计入该团队积分榜，可邀请队友联机同场竞技`
+    : '选择你所在的团队，对战积分将计入该团队积分榜（不选则纯娱乐）';
+  const invite = $('teamBattleInvite');
+  if (invite) invite.disabled = !team;
+}
+function startTeamBattle(teamId) {
+  if (!teamId) return;
+  $('gameTeamSelect').value = teamId;
+  renderTeamBattleBanner();
+  window.__activateTeamTab('game');
+  const team = myTeams.find(t => t.id === teamId);
+  showToast('已进入团队对战：' + (team ? team.name : ''));
+}
+$('gameTeamSelect').onchange = renderTeamBattleBanner;
+$('teamBattleInvite').onclick = () => {
+  const tid = $('gameTeamSelect').value;
+  if (!tid) { showToast('请先选择对战团队'); return; }
+  const game = ['splendor', 'stoneage', 'carcassonne', 'wingspan'].indexOf(activeGame) >= 0 ? activeGame : 'splendor';
+  location.href = 'multiplayer.html?team=' + encodeURIComponent(tid) + '&game=' + game;
+};
 
 /* ---------- 桌游 ---------- */
 function playerDisplayName() {
@@ -228,6 +263,14 @@ function ensureCarcassonne() {
     onEnd: (r) => onGameEnd(r, '卡卡颂'),
   });
   carcassonneGame.start($('carcassonneMount'));
+}
+function ensureWingspan() {
+  if (wingspanGame) return;
+  wingspanGame = Wingspan.createGame({
+    playerName: playerDisplayName(),
+    onEnd: (r) => onGameEnd(r, '展翅翱翔'),
+  });
+  wingspanGame.start($('wingspanMount'));
 }
 
 /** 一局结束：记录对局 + 积分（通用） */
@@ -264,7 +307,7 @@ async function onGameEnd(result, gameName) {
       <div class="game-result-icon">${result.win ? '🏆' : '🤖'}</div>
       <h3>${result.win ? '恭喜获胜！' : '电脑获胜'}</h3>
       <div class="game-result-score">你 ${result.playerScore} <span>:</span> ${result.aiScore} 电脑</div>
-      ${earned ? `<div class="result-box result-ok">本局获得 ${earned} 积分，已计入团队积分榜</div>`
+      ${earned ? `<div class="result-box result-ok">本局获得 ${earned} 积分，已计入「${escapeHtml((myTeams.find(t => t.id === teamId) || {}).name || '')}」团队积分榜</div>`
         : (currentUser ? `<p class="game-result-tip">选择团队后再开一局，即可把积分计入积分榜</p>` : `<p class="game-result-tip">登录后并选择团队，即可把积分计入积分榜</p>`)}
       <div class="form-foot" style="margin-top:20px;justify-content:center">
         <button class="btn btn-ghost" id="resultClose">关闭</button>
@@ -277,6 +320,7 @@ async function onGameEnd(result, gameName) {
     $('teamModal').classList.add('hidden');
     if (gameName === '石器时代' && stoneageGame) stoneageGame.start($('stoneageMount'));
     else if (gameName === '卡卡颂' && carcassonneGame) carcassonneGame.start($('carcassonneMount'));
+    else if (gameName === '展翅翱翔' && wingspanGame) wingspanGame.start($('wingspanMount'));
     else if (splendorGame) splendorGame.start($('splendorMount'));
   };
 }
@@ -333,7 +377,7 @@ async function renderHistory() {
         const w = (s.scores || []).find(x => x.is_winner);
         if (w) winner = w.user_id === (currentUser && currentUser.id) ? '你获胜' : '玩家获胜';
       } catch (e) {}
-      const icon = /卡卡颂/.test(s.game_name || '') ? '🏰' : (/石器时代/.test(s.game_name || '') ? '🗿' : '💎');
+      const icon = /展翅翱翔/.test(s.game_name || '') ? '🐦' : (/卡卡颂/.test(s.game_name || '') ? '🏰' : (/石器时代/.test(s.game_name || '') ? '🗿' : '💎'));
       return `<div class="history-row">
         <div class="history-icon">${icon}</div>
         <div class="history-info">
