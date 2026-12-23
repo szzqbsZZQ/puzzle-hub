@@ -190,8 +190,8 @@
         feeder: feeder,
         goalOrder: shuffle(GOALS.map(g => g.key)).slice(0, 4),
         players: [
-          makePlayer(isHost ? (net ? net.hostName : pname) : (net ? net.guestName : '电脑鸟舍'), !net && !isHost),
-          makePlayer(isHost ? (net ? net.guestName : '电脑鸟舍') : (net ? net.hostName : pname), !net && !isHost),
+          makePlayer(isHost ? (net ? net.hostName : pname) : (net ? net.guestName : '电脑鸟舍'), false),
+          makePlayer(isHost ? (net ? net.guestName : '电脑鸟舍') : (net ? net.hostName : pname), !net),
         ],
         pending: null,
         log: [],
@@ -367,7 +367,8 @@
       p.bonus = key;
       if (state.players.every(x => x.bonus)) state.phase = 'action';
       log(p.name + ' 选择了奖励卡「' + (BONUSES.find(b => b.key === key) || {}).name + '」');
-      if (!net && state.players[0].bonus && !state.players[1].bonus) later(aiTurn, 300);
+      if (mount) { render(); netEmit(); }
+      if (!net && state.players[0].bonus && state.players[1].isAI && !state.players[1].bonus) later(aiTurn, 300);
       return true;
     }
 
@@ -432,11 +433,14 @@
       const p = state.players[state.turn];
       p.actionsUsed++;
       const limit = ROUND_ACTIONS[state.round - 1];
-      if (p.actionsUsed < limit) {
-        state.turn = 1 - state.turn;
-      } else {
+      // 原版：双方轮流各用完本回合行动次数（8/7/6/5）后才结算回合目标
+      if (state.players.every(x => x.actionsUsed >= limit)) {
         state.turn = 0;
         endRound();
+      } else {
+        let next = 1 - state.turn;
+        if (state.players[next].actionsUsed >= limit) next = state.turn;
+        state.turn = next;
       }
     }
     function endRound() {
@@ -452,7 +456,7 @@
       state.phase = 'action';
       refillTray();
       log('— 第 ' + state.round + ' 回合开始（' + ROUND_ACTIONS[state.round - 1] + ' 次行动）—');
-      if (!net && state.players[1].isAI) later(aiTurn, 450);
+      if (!net && state.players[1].isAI && state.turn === 1) later(aiTurn, 450);
     }
     function endGame() {
       if (ended) return;
@@ -480,7 +484,6 @@
       const p = state.players[1];
       if (state.phase === 'bonus') {
         if (!p.bonus) chooseBonus(1, p.bonusChoices[0]);
-        if (!net && state.phase === 'bonus') later(aiTurn, 300);
         return;
       }
       if (state.turn !== 1) return;

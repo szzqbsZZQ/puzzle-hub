@@ -236,6 +236,8 @@ a { color: inherit; text-decoration: none; }
 .diff-medium { background: #fffbeb; color: #d97706; }
 .diff-hard { background: #fef2f2; color: #dc2626; }
 .diff-master { background: #f3e8ff; color: #7e22ce; }
+.diff-grand { background: #fef3c7; color: #b45309; }
+.diff-legend { background: #fee2e2; color: #b91c1c; }
 .item-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
 .item-desc { font-size: 13px; color: var(--text-muted); margin-bottom: 12px; }
 .item-img { width: 100%; height: 160px; object-fit: cover; border-radius: 10px; margin-bottom: 12px; background: var(--bg); }
@@ -663,12 +665,20 @@ a { color: inherit; text-decoration: none; }
 .sa-stack-top { font-size: 16px; font-weight: 800; }
 .sa-stack-desc { font-size: 11px; color: #78350f; }
 .sa-civs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.sa-civ-card { display: flex; flex-direction: column; gap: 4px; text-align: left; position: relative; background: linear-gradient(135deg, #eef2ff, #e0e7ff); border: 2px solid #c7d2fe; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.sa-civ-card { display: flex; flex-direction: column; gap: 4px; text-align: left; position: relative; background: linear-gradient(135deg, #f0f9ff, #e0f2fe); border: 2px solid #bae6fd; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
 .sa-civ-card.sa-can:hover { border-color: var(--primary); transform: translateY(-2px); }
 .sa-civ-card:disabled { opacity: 0.7; cursor: not-allowed; }
-.sa-civ-cost { position: absolute; top: 6px; right: 8px; font-size: 12px; font-weight: 800; color: #4338ca; }
+.sa-civ-cost { position: absolute; top: 6px; right: 8px; font-size: 12px; font-weight: 800; color: #0369a1; }
 .sa-civ-name { font-size: 14px; font-weight: 800; padding-right: 30px; }
-.sa-civ-end { font-size: 10px; color: #4338ca; }
+.sa-civ-effect { font-size: 11px; color: #0c4a6e; background: rgba(255,255,255,.7); border-radius: 6px; padding: 3px 6px; }
+.sa-civ-end { font-size: 10px; color: #0369a1; }
+.sa-myciv-panel { margin-top: 18px; }
+.sa-myciv-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.sa-myciv-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.sa-myciv-item b { font-size: 13px; color: var(--primary-dark); }
+.sa-myciv-item small { font-size: 10px; color: var(--text-muted); }
+.sa-myciv-empty { font-size: 12px; color: var(--text-muted); padding: 8px 2px; }
+.sa-dec-effects { background: #fff; border: 1px solid #fcd34d; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.8; color: #78350f; margin-bottom: 12px; }
 .sa-phase { font-size: 14px; font-weight: 700; padding: 12px 16px; background: var(--bg); border-radius: 10px; margin-top: 16px; }
 .sa-phase b { color: var(--primary); }
 .sa-assign-info { font-size: 13px; color: var(--text-muted); margin: 12px 2px; }

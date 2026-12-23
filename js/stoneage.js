@@ -789,14 +789,50 @@
         (occ ? '<div class="sa-occ">' + (occ.player === 0 ? '你' : '电脑') + '</div>' : '') +
         '</div>';
     }
-    function civSlot(card, i) {
+    var PERSON_TARGET = { buildings: '🏠建筑', tools: '🔨工具点数', agri: '🌾农业', workers: '👷工人' };
+    function civRewardText(r) {
+      r = r || {};
+      var out = [];
+      if (r.type === 'direct') {
+        if (r.food) out.push('🍖+' + r.food);
+        RES.forEach(function (x) { if (r[x.key]) out.push(x.icon + '+' + r[x.key]); });
+        if (r.points) out.push('+' + r.points + '分');
+        if (r.agri) out.push('🌾+' + r.agri);
+        if (r.tool) out.push('🔨+' + r.tool);
+        return out.join(' ') || '无即时奖励';
+      }
+      if (r.type === 'onetimetool') return '一次性工具 +' + r.points + '分';
+      if (r.type === 'anyres') return '任选 ' + r.count + ' 个资源';
+      if (r.type === 'produce') return '掷2骰生产 ' + RESMAP[r.res].icon + RESMAP[r.res].name;
+      if (r.type === 'backdraw') return '抽 1 张背面文明牌';
+      if (r.type === 'allpick') return '掷2骰全员各得 1 份';
+      return '';
+    }
+    function civEndText(card) {
+      if (!card) return '';
+      if (card.kind === 'person') return '终局 ' + (PERSON_TARGET[card.target] || card.target) + ' ×' + card.mult;
+      return '终局 文化平方套（' + card.cname + '）';
+    }
+    function civSlot(slot, i) {
+      var card = slot && slot.card;
       var can = state.phase === 'assign' && card && locMaxFor(0, 'civ' + i) > 0;
       var desc = card ? (card.kind === 'culture' ? card.cname + '（文化）' : card.name) : '（空）';
       return '<button class="sa-civ-card ' + (can ? 'sa-can' : '') + '" data-civassign="' + i + '" ' + (can ? '' : 'disabled') + '>' +
         '<span class="sa-civ-cost">💰' + (i + 1) + '</span>' +
         '<span class="sa-civ-name">' + esc(desc) + '</span>' +
-        '<span class="sa-civ-end">' + (card && card.kind === 'person' ? '终局 ×' + card.mult : '终局 文化套') + '</span>' +
+        (card ? '<span class="sa-civ-effect">' + esc(civRewardText(card.reward)) + '</span>' : '') +
+        '<span class="sa-civ-end">' + esc(civEndText(card)) + '</span>' +
         '</button>';
+    }
+    function myCivList(p) {
+      var cards = p.civ.concat(p.backCards || []);
+      if (!cards.length) return '<div class="sa-myciv-empty">尚未获得文明牌（购买后效果与终局计分将显示在此）</div>';
+      return '<div class="sa-myciv-list">' + cards.map(function (c) {
+        var name = c.kind === 'culture' ? c.cname + '（文化）' : c.name;
+        return '<div class="sa-myciv-item"><b>' + esc(name) + '</b>' +
+          '<span>' + esc(civRewardText(c.reward)) + '</span>' +
+          '<small>' + esc(civEndText(c)) + '</small></div>';
+      }).join('') + '</div>';
     }
     function stackView(stack, si) {
       var top = stack[0];
@@ -837,6 +873,7 @@
         var afford = card && canAffordCard(p, card);
         var html2 = '<div class="sa-decision"><div class="sa-dec-title">📜 购买文明牌 · 二次确认</div>';
         html2 += '<div class="sa-dec-desc">' + (card ? esc(card.cname || card.name) + '　费用 <b>' + cardCost(card) + '</b> 资源' + (afford ? '' : ' <b style="color:#dc2626">资源不足</b>') : '此牌位为空') + '</div>';
+        if (card) html2 += '<div class="sa-dec-effects"><div>即时效果：<b>' + esc(civRewardText(card.reward)) + '</b></div><div>终局效果：<b>' + esc(civEndText(card)) + '</b></div></div>';
         html2 += '<div class="sa-dec-btns"><button class="btn btn-primary btn-sm" data-dec-buyc="' + d.civIndex + '" ' + (afford ? '' : 'disabled') + '>确认购买</button><button class="btn btn-ghost btn-sm" data-dec-skip>放弃</button></div></div>';
         return html2;
       }
@@ -893,6 +930,9 @@
         html += '<div><div class="sa-section-title">📜 文明牌（费用 1–4）</div><div class="sa-civs">' + state.civSlots.map(civSlot).join('') + '</div></div>';
         html += '</div>';
         html += controlPanel();
+        html += '<div class="sa-myciv-panel"><div class="sa-section-title">📜 我的文明牌（' + P().civ.length + ' 张' +
+          (P().backCards && P().backCards.length ? ' · 背面 ' + P().backCards.length : '') + '）</div>' +
+          myCivList(P()) + '</div>';
       }
       html += '</div>';
       mount.innerHTML = html;

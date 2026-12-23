@@ -229,7 +229,10 @@
     let state = null;
     let root = null;
     let ended = false;
+    let timers = [];
     const oppLabel = net ? net.oppName : '电脑';
+    function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
     /** 导出到线路：guest 需把 player/ai 互换回房主视角 */
     function exportState() {
@@ -475,7 +478,7 @@
       }
       state.turn = 'ai';
       render();
-      setTimeout(function () {
+      later(function () {
         if (ended) return;
         aiChooseAction();
         state.ai.score = scoreOf('ai');
@@ -515,7 +518,7 @@
         state._over = true;
         net.onState(exportState());
       }
-      setTimeout(function () {
+      later(function () {
         onEnd({ win: win, playerScore: p, aiScore: a, playerName: playerName, moves: state.moves, targetScore: targetScore });
       }, 300);
     }
@@ -530,7 +533,7 @@
         const p = scoreOf('player');
         const a = scoreOf('ai');
         const win = decideWinner();
-        setTimeout(function () {
+        later(function () {
           onEnd({ win: win, playerScore: p, aiScore: a, playerName: playerName, moves: state.moves, targetScore: targetScore });
         }, 300);
       }
@@ -878,6 +881,7 @@
 
     return {
       start: function (mountEl) {
+        clearTimers();
         root = mountEl;
         ended = false;
         if (net && net.mySide === 'ai') {
@@ -893,7 +897,7 @@
         if (net) net.onState(exportState());
       },
       applyState: applyState,
-      destroy: function () { ended = true; if (root) root.innerHTML = ''; root = null; },
+      destroy: function () { clearTimers(); ended = true; if (root) root.innerHTML = ''; root = null; },
     };
   }
 

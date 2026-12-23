@@ -380,6 +380,22 @@
       return { features: features, cityEdgeMap: cityEdgeMap };
     }
 
+    /** 特征 ID 由所属地块集合拼成，棋盘扩张后会变化；把已放米宝的 fid 同步到当前特征 ID */
+    function remapMeeples(feats) {
+      tileKeysArr().forEach(k => {
+        (state.board[k].meeples || []).forEach(m => {
+          const type = m.type || String(m.fid).split(':')[0];
+          const bucket = feats[type];
+          if (!bucket) return;
+          if (bucket[m.fid]) { m.type = type; return; }
+          const oldList = String(m.fid).split(':')[1] ? String(m.fid).split(':')[1].split('|') : [];
+          const match = Object.values(bucket).find(f =>
+            oldList.length && oldList.every(t => (type === 'mono' ? f.id === 'm:' + t : !!f.tiles[t])));
+          if (match) { m.fid = match.id; m.type = type; }
+        });
+      });
+    }
+
     function featuresWithMeeple(feats) {
       const occupied = {};
       tileKeysArr().forEach(k => {
@@ -392,6 +408,7 @@
     function meepleOptions(x, y, tile) {
       const analysis = analyzeFeatures();
       const feats = analysis.features;
+      remapMeeples(feats);
       const k = key(x, y);
       const occupied = featuresWithMeeple(feats);
       const byType = { city: [], road: [], mono: [], field: [] };
@@ -432,13 +449,18 @@
 
     function releaseMeeple(fid) {
       tileKeysArr().forEach(k => {
-        state.board[k].meeples = (state.board[k].meeples || []).filter(m => m.fid !== fid);
+        const arr = state.board[k].meeples || [];
+        arr.forEach(m => {
+          if (m.fid === fid && state.players[m.owner]) state.players[m.owner].meeple += 1;
+        });
+        state.board[k].meeples = arr.filter(m => m.fid !== fid);
       });
     }
 
     /** 结算所有已完成且有米宝的特征，并回收米宝 */
     function scoreCompleted() {
       const feats = analyzeFeatures().features;
+      remapMeeples(feats);
       const events = [];
       ['road', 'city', 'mono'].forEach(type => {
         Object.values(feats[type]).forEach(f => {
@@ -507,7 +529,8 @@
       if (!allowed.some(o => o.id === fid)) return false;
       const t = state.board[key(state._lastPlace.x, state._lastPlace.y)];
       t.meeples = t.meeples || [];
-      t.meeples.push({ owner: state.turn, fid: fid });
+      const opt = allowed.find(o => o.id === fid);
+      t.meeples.push({ owner: state.turn, fid: fid, type: opt ? opt.type : undefined });
       p.meeple -= 1;
       log(state.players[state.turn].name + '派出 1 枚米宝');
       finishTurn();
@@ -587,6 +610,7 @@
       state.validSpots = [];
       const analysis = analyzeFeatures();
       const feats = analysis.features;
+      remapMeeples(feats);
 
       // 未完成道路/修道院：每块 1 分；未完成城市：每块 1 分 + 盾徽 1 分
       ['road', 'mono', 'city'].forEach(type => {
