@@ -277,7 +277,7 @@
     }
     function drawBirds(p, n) {
       for (let i = 0; i < n; i++) {
-        if (!state.deck.length) break;
+        if (!state.deck.length || p.hand.length >= 7) break;
         p.hand.push(state.deck.pop());
       }
       refillTray();
@@ -298,10 +298,10 @@
           break;
       }
     }
-    /** 棕色能力：在该栖息地行动时从右到左触发 */
+    /** 棕色（启动）能力：执行对应栖息地行动时按从左到右顺序触发（原版 BGA 规则） */
     function applyBrownPowers(p, habIdx) {
       const row = p.rows[habIdx];
-      for (let i = row.length - 1; i >= 0; i--) {
+      for (let i = 0; i < row.length; i++) {
         const slot = row[i];
         if (!slot) continue;
         const b = BIRD_MAP[slot.id];
@@ -310,17 +310,38 @@
             !(habIdx === 1 && ['eggAll', 'egg2act', 'ptsRow'].indexOf(b.brown) >= 0) &&
             !(habIdx === 2 && ['drawAll', 'cache1', 'ptsRow'].indexOf(b.brown) >= 0)) continue;
         switch (b.brown) {
-          case 'food1': { const g = takeFromFeeder(1); gainFood(p, g[0]); break; }
-          case 'foodAll': { const g = takeFromFeeder(1); gainFood(p, g[0]); gainFood(p, g[0]); break; }
+          case 'food1': { const g = takeFromFeeder(1); if (g[0]) gainFood(p, g[0]); break; }
+          case 'foodAll': { const g = takeFromFeeder(1); if (g[0]) gainFood(p, g[0]); break; }
           case 'egg1': layEggs(p, 1); break;
           case 'eggAll': layEggs(p, 1); break;
           case 'egg2act': layEggs(p, 2); break;
           case 'ptsRow': p.score += row.filter(Boolean).length; break;
           case 'draw1': drawBirds(p, 1); break;
           case 'drawAll': drawBirds(p, 1); break;
-          case 'cache1': { const g = takeFromFeeder(1); slot.cached = (slot.cached || 0) + 1; break; }
+          case 'cache1': { const g = takeFromFeeder(1); if (g[0]) slot.cached = (slot.cached || 0) + 1; break; }
         }
       }
+    }
+    /** 2 枚任意食物换 1 枚指定食物（原版：不消耗行动，任意时刻可执行） */
+    function canSwapFood(p) { return foodTotal(p.food) >= 2; }
+    function swapFood(p, target) {
+      if (!FOOD_MAP[target] || !canSwapFood(p)) return false;
+      // 优先消耗非目标食物，保留已有目标食物
+      let need = 2;
+      for (let i = 0; i < FOODS.length && need > 0; i++) {
+        const k = FOODS[i].key;
+        if (k === target) continue;
+        const take = Math.min(need, p.food[k] || 0);
+        p.food[k] -= take; need -= take;
+      }
+      for (let i = 0; i < FOODS.length && need > 0; i++) {
+        const k = FOODS[i].key;
+        const take = Math.min(need, p.food[k] || 0);
+        p.food[k] -= take; need -= take;
+      }
+      if (need > 0) return false;
+      gainFood(p, target);
+      return true;
     }
 
     /* ---------- 回合目标 & 奖励卡 ---------- */
@@ -341,7 +362,7 @@
       return 0;
     }
     function scoreGoal(p, key) {
-      const pts = Math.min(5, goalValue(p, key));
+      const pts = Math.min(10, goalValue(p, key));
       p.score += pts;
       p.goalScores.push({ key: key, pts: pts });
       return pts;
@@ -394,39 +415,47 @@
       log(p.name + ' 打出「' + bird.cn + '」(' + bird.pts + '分)');
       return true;
     }
-    function actFood(pi) {
+    /** 森林行动：从喂食器自选 1 枚食物，再按从左到右触发森林棕色能力（额外取食） */
+    function actFood(pi, wantKey) {
       const p = state.players[pi];
-      const n = HABS[0].slots[p.rows[0].filter(Boolean).length];
-      const got = takeFromFeeder(n);
+      let got = [];
+      if (wantKey && state.feeder.indexOf(wantKey) >= 0) {
+        state.feeder.splice(state.feeder.indexOf(wantKey), 1);
+        got.push(wantKey);
+      } else {
+        got = takeFromFeeder(1);
+      }
+      if (!state.feeder.length) rollFeeder();
       got.forEach(k => gainFood(p, k));
       applyBrownPowers(p, 0);
       log(p.name + ' 获取食物：' + got.map(k => FOOD_MAP[k].icon).join(''));
     }
+    /** 草原行动：基础下 2 枚蛋，再按从左到右触发草原棕色能力（额外下蛋） */
     function actEgg(pi) {
       const p = state.players[pi];
-      const n = HABS[1].slots[p.rows[1].filter(Boolean).length];
-      const laid = layEggs(p, n);
+      const laid = layEggs(p, 2);
       applyBrownPowers(p, 1);
-      log(p.name + ' 下蛋 ' + laid + ' 枚');
+      log(p.name + ' 下蛋 ' + laid + ' 枚（含草原棕色能力）');
     }
+    /** 湿地行动：基础抽 1 张（可选供应区或牌库），再按从左到右触发湿地棕色能力 */
     function actDraw(pi, fromTray) {
       const p = state.players[pi];
-      const n = HABS[2].slots[p.rows[2].filter(Boolean).length];
       let drawn = 0;
-      for (let i = 0; i < n; i++) {
+      if (p.hand.length < 7) {
         if (fromTray && state.tray.length) {
           const pick = fromTray === true ? 0 : state.tray.indexOf(fromTray);
           const idx = pick >= 0 ? pick : 0;
           p.hand.push(state.tray.splice(idx, 1)[0]);
           refillTray();
+          drawn++;
         } else if (state.deck.length) {
           p.hand.push(state.deck.pop());
+          drawn++;
         }
-        drawn++;
       }
       applyBrownPowers(p, 2);
       refillTray();
-      log(p.name + ' 抽取 ' + drawn + ' 张鸟牌');
+      log(p.name + ' 抽取 ' + drawn + ' 张鸟牌（含湿地棕色能力）');
     }
 
     function endAction() {
@@ -464,8 +493,10 @@
       state.ended = true;
       state.phase = 'over';
       state.players.forEach(p => {
+        // 原版终局：鸟卡分 + 蛋 + 储存食物 + 缓存食物/塞入卡 + 奖励卡（回合目标已逐轮计入）
         p.score += bonusScore(p);
         p.score += totalEggs(p);
+        p.score += foodTotal(p.food);
         p.score += allBirds(p).reduce((s, b) => s + (b.cached || 0) + (b.tucked || 0), 0);
       });
       const me = state.players[myIdx], opp = state.players[oppIdx];
@@ -507,14 +538,24 @@
         playBird(1, best.i, best.col);
         log('电脑打出「' + BIRD_MAP[playedId].cn + '」');
       } else {
-        // 2) 缺食物取食、缺鸟抽牌、否则下蛋
-        const needFood = p.hand.some(id => {
-          const b = BIRD_MAP[id];
-          return b.cost.some(c => c !== 'any' && (p.food[c] || 0) === 0);
-        });
-        if (needFood || p.actionsUsed === 0) actFood(1);
-        else if (p.hand.length < 3) actDraw(1, true);
-        else actEgg(1);
+        // 2) 优先 2 换 1 补足手牌所需食物（不消耗行动）
+        const want = {};
+        p.hand.forEach(id => BIRD_MAP[id].cost.forEach(c => {
+          if (c !== 'any' && (p.food[c] || 0) === 0) want[c] = (want[c] || 0) + 1;
+        }));
+        const wKeys = Object.keys(want).sort((a, b) => want[b] - want[a]);
+        if (wKeys.length && canSwapFood(p)) swapFood(p, wKeys[0]);
+        // 3) 从喂食器选最需要的食物；缺鸟则从供应区抽；否则下蛋
+        const needFood = wKeys.length > 0;
+        if (needFood || p.actionsUsed === 0) {
+          const pick = state.feeder.slice().sort((a, b) => (want[b] || 0) - (want[a] || 0))[0];
+          actFood(1, pick);
+        } else if (p.hand.length < 3) {
+          const trayPick = state.tray.slice().sort((a, b) => BIRD_MAP[b].pts - BIRD_MAP[a].pts)[0];
+          actDraw(1, trayPick || true);
+        } else {
+          actEgg(1);
+        }
       }
       endAction();
       render(); netEmit();
@@ -566,10 +607,22 @@
       const goal = GOALS.find(g => g.key === state.goalOrder[state.round - 1]) || GOALS[0];
       const limit = ROUND_ACTIONS[state.round - 1];
 
-      // 喂食器
-      const feederHtml = state.feeder.map(k =>
-        '<span class="ws-die" title="' + FOOD_MAP[k].name + '">' + FOOD_MAP[k].icon + '</span>').join('');
-      const trayHtml = state.tray.map(id => birdCard(BIRD_MAP[id], { small: true })).join('');
+      // 喂食器（获取食物阶段可点选具体骰子）
+      const feederHtml = state.feeder.map((k, i) =>
+        state.phase === 'choose_food' && myTurnLocal()
+          ? '<button class="ws-die ws-die-pick" data-feedidx="' + i + '" title="取走 ' + FOOD_MAP[k].name + '">' + FOOD_MAP[k].icon + '</button>'
+          : '<span class="ws-die" title="' + FOOD_MAP[k].name + '">' + FOOD_MAP[k].icon + '</span>').join('');
+      // 供应区（抽牌阶段可点选具体鸟卡）
+      const trayHtml = state.tray.map(id =>
+        '<div class="ws-tray-item' + (state.phase === 'choose_draw' && myTurnLocal() ? ' ws-tray-pick' : '') + '"' +
+        (state.phase === 'choose_draw' && myTurnLocal() ? ' data-tray="' + id + '"' : '') + '>' +
+        birdCard(BIRD_MAP[id], { small: true }) + '</div>').join('');
+      // 对手保护区简览（原版公开信息）
+      const oppBoardHtml = HABS.map((h, hi) => {
+        const row = opp.rows[hi].filter(Boolean);
+        return '<span class="ws-opp-hab" title="' + h.name + '：' + row.map(s => BIRD_MAP[s.id].cn).join('、') + '">' +
+          h.icon + row.length + '</span>';
+      }).join(' ');
 
       // 三行栖息地
       const rowsHtml = HABS.map((h, hi) => {
@@ -597,7 +650,7 @@
         return '<div class="ws-hand-item">' + birdCard(b, { small: true, cls: affordable ? '' : 'ws-dim' }) +
           (state.phase === 'play_bird' && myTurnLocal() && affordable
             ? '<div class="ws-hand-acts">' + [0, 1, 2, 3, 4].filter(col => canPlayBird(me, b, col)).map(col =>
-              '<button class="btn btn-ghost btn-sm" data-hand="' + i + '" data-col="' + col + '">' + HABS[b.hab].icon + ' 第' + (col + 1) + '格</button>').join('') + '</div>'
+              '<button class="btn btn-ghost btn-sm" data-hand="' + i + '" data-col="' + col + '" data-confirm="确定把这只鸟放到该栖息地吗？将支付食物与蛋并触发打出能力。">' + HABS[b.hab].icon + ' 第' + (col + 1) + '格</button>').join('') + '</div>'
             : '') + '</div>';
       }).join('');
 
@@ -608,7 +661,7 @@
           actionHtml = '<div class="ws-pick-box"><b>🎁 选择本局奖励卡（二选一）</b><div class="ws-bonus-opts">' +
             me.bonusChoices.map(k => {
               const bo = BONUSES.find(x => x.key === k);
-              return '<button class="btn btn-ghost" data-bonus="' + k + '">' + bo.name + '：' + bo.desc + '</button>';
+              return '<button class="btn btn-ghost" data-bonus="' + k + '" data-confirm="确定选择这张奖励卡吗？选定后本局不可更改。">' + bo.name + '：' + bo.desc + '</button>';
             }).join('') + '</div></div>';
         } else actionHtml = '<div class="ws-pick-box">等待 ' + esc(opp.name) + ' 选择奖励卡…</div>';
       } else if (state.phase === 'over') {
@@ -618,12 +671,24 @@
         if (myTurn && state.phase === 'play_bird') {
           actionHtml = '<span class="ws-tip">点手牌下方的「打出」，或点栖息地空位放置</span>' +
             '<button class="btn btn-ghost" data-act="cancel-play">取消</button>';
+        } else if (myTurn && state.phase === 'choose_food') {
+          actionHtml = '<span class="ws-tip">🎲 点击上方喂食器中的 1 枚食物取走，森林棕色能力将额外取食</span>' +
+            '<button class="btn btn-ghost" data-act="cancel-play">取消</button>';
+        } else if (myTurn && state.phase === 'choose_draw') {
+          actionHtml = '<span class="ws-tip">🃏 点击上方供应区中的 1 张鸟牌，或点下方「从牌库盲抽」</span>' +
+            '<button class="btn btn-ghost" data-act="draw" data-from="deck">📚 从牌库盲抽</button>' +
+            '<button class="btn btn-ghost" data-act="cancel-play">取消</button>';
+        } else if (myTurn && state.phase === 'swap') {
+          actionHtml = '<b>🔄 2 换 1：选择要换取的 1 枚食物（不消耗行动）</b><div class="ws-swap-opts">' +
+            FOODS.map(f => '<button class="btn btn-ghost btn-sm" data-swap="' + f.key + '">' + f.icon + ' ' + f.name + '</button>').join('') +
+            '</div><button class="btn btn-ghost btn-sm" data-act="cancel-play">取消</button>';
         } else if (myTurn) {
           actionHtml =
-            '<button class="btn btn-primary" data-act="play">🐦 打出鸟卡</button>' +
-            '<button class="btn btn-ghost" data-act="food">🌾 获取食物</button>' +
-            '<button class="btn btn-ghost" data-act="egg">🥚 下蛋</button>' +
-            '<button class="btn btn-ghost" data-act="draw">🃏 抽鸟牌</button>';
+            '<button class="btn btn-primary" data-act="play" data-confirm="确定选择「打出鸟卡」吗？将消耗本回合 1 次行动。">🐦 打出鸟卡</button>' +
+            '<button class="btn btn-ghost" data-act="food" data-confirm="确定执行「获取食物」吗？将消耗本回合 1 次行动。">🌾 获取食物</button>' +
+            '<button class="btn btn-ghost" data-act="egg" data-confirm="确定执行「下蛋」吗？将消耗本回合 1 次行动。">🥚 下蛋</button>' +
+            '<button class="btn btn-ghost" data-act="draw" data-confirm="确定执行「抽鸟牌」吗？将消耗本回合 1 次行动。">🃏 抽鸟牌</button>' +
+            (canSwapFood(me) ? '<button class="btn btn-ghost" data-act="swap">🔄 2 换 1 食物</button>' : '');
         } else {
           actionHtml = '<span class="ws-tip">⏳ 等待 ' + esc(opp.name) + ' 行动…</span>';
         }
@@ -643,6 +708,8 @@
             '<div class="ws-side"><span>🔵 ' + esc(state.players[1].name) + '</span><b>' + state.players[1].score + '</b>' +
               '<small>🐦' + allBirds(state.players[1]).length + ' 🥚' + totalEggs(state.players[1]) + '</small></div>' +
           '</div>' +
+          '<div class="ws-opp-board">🔭 ' + esc(opp.name) + ' 的保护区：' + oppBoardHtml + ' · 手牌 ' + opp.hand.length + ' 张 · 奖励卡 ' +
+            esc((BONUSES.find(b => b.key === opp.bonus) || {}).name || '未选') + '</div>' +
           '<div class="ws-goal">🎯 本轮目标：<b>' + goal.name + '</b> · ' + goal.desc + '</div>' +
           '<div class="ws-public">' +
             '<div class="ws-feeder"><div class="ws-pub-title">🎲 喂食器（' + state.feeder.length + ' 骰）</div><div class="ws-dice">' + feederHtml + '</div></div>' +
@@ -665,13 +732,17 @@
       let ok = false;
       if (t === 'bonus') ok = chooseBonus(myIdx, data.key);
       else if (t === 'play') { state.phase = 'play_bird'; ok = true; }
+      else if (t === 'food') { state.phase = 'choose_food'; ok = true; }
+      else if (t === 'draw') { state.phase = 'choose_draw'; ok = true; }
+      else if (t === 'swap') { state.phase = 'swap'; ok = true; }
       else if (t === 'cancel-play') { state.phase = 'action'; ok = true; }
       else if (t === 'play-bird' && (state.phase === 'play_bird' || state.phase === 'action')) ok = playBird(myIdx, data.hand, data.col);
-      else if (t === 'food' && state.phase === 'action') { actFood(myIdx); ok = true; }
+      else if (t === 'food-pick' && state.phase === 'choose_food') { actFood(myIdx, data.key); ok = true; }
+      else if (t === 'draw-pick' && state.phase === 'choose_draw') { actDraw(myIdx, data.from || true); ok = true; }
+      else if (t === 'swap-pick' && state.phase === 'swap') { ok = swapFood(state.players[myIdx], data.key); if (ok) state.phase = 'action'; }
       else if (t === 'egg' && state.phase === 'action') { actEgg(myIdx); ok = true; }
-      else if (t === 'draw' && state.phase === 'action') { actDraw(myIdx, true); ok = true; }
       if (ok) {
-        if (t !== 'play' && t !== 'cancel-play' && t !== 'bonus') {
+        if (['play-bird', 'food-pick', 'draw-pick', 'egg'].indexOf(t) >= 0) {
           state.phase = 'action';
           endAction();
         }
@@ -683,10 +754,19 @@
 
     function bindEvents() {
       mount.querySelectorAll('[data-act]').forEach(el => {
-        el.onclick = () => act(el.getAttribute('data-act'));
+        el.onclick = () => act(el.getAttribute('data-act'), { from: el.getAttribute('data-from') });
       });
       mount.querySelectorAll('[data-bonus]').forEach(el => {
         el.onclick = () => act('bonus', { key: el.getAttribute('data-bonus') });
+      });
+      mount.querySelectorAll('[data-feedidx]').forEach(el => {
+        el.onclick = () => act('food-pick', { key: state.feeder[+el.getAttribute('data-feedidx')] });
+      });
+      mount.querySelectorAll('[data-tray]').forEach(el => {
+        el.onclick = () => act('draw-pick', { from: el.getAttribute('data-tray') });
+      });
+      mount.querySelectorAll('[data-swap]').forEach(el => {
+        el.onclick = () => act('swap-pick', { key: el.getAttribute('data-swap') });
       });
       mount.querySelectorAll('[data-hand]').forEach(el => {
         el.onclick = () => act('play-bird', { hand: +el.getAttribute('data-hand'), col: +el.getAttribute('data-col') });
@@ -707,13 +787,17 @@
       if (state.phase !== 'bonus' && state.turn !== 1) return;
       if (cmd.t === 'bonus') chooseBonus(1, cmd.key);
       else if (cmd.t === 'play' && state.phase === 'action') state.phase = 'play_bird';
+      else if (cmd.t === 'food' && state.phase === 'action') state.phase = 'choose_food';
+      else if (cmd.t === 'draw' && state.phase === 'action') state.phase = 'choose_draw';
+      else if (cmd.t === 'swap' && state.phase === 'action') state.phase = 'swap';
       else if (cmd.t === 'cancel-play') state.phase = 'action';
       else if (cmd.t === 'play-bird' && state.phase === 'play_bird') playBird(1, cmd.hand, cmd.col);
-      else if (cmd.t === 'food' && state.phase === 'action') actFood(1);
+      else if (cmd.t === 'food-pick' && state.phase === 'choose_food') actFood(1, cmd.key);
+      else if (cmd.t === 'draw-pick' && state.phase === 'choose_draw') actDraw(1, cmd.from || true);
+      else if (cmd.t === 'swap-pick' && state.phase === 'swap') { swapFood(state.players[1], cmd.key); state.phase = 'action'; }
       else if (cmd.t === 'egg' && state.phase === 'action') actEgg(1);
-      else if (cmd.t === 'draw' && state.phase === 'action') actDraw(1, true);
       else return;
-      if (['play-bird', 'food', 'egg', 'draw'].indexOf(cmd.t) >= 0) { state.phase = 'action'; endAction(); }
+      if (['play-bird', 'food-pick', 'draw-pick', 'egg'].indexOf(cmd.t) >= 0) { state.phase = 'action'; endAction(); }
       render(); netEmit();
     }
     function applyState(raw) {

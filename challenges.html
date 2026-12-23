@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>脑力题目 · 脑力大世界</title>
+  <link rel="icon" href="assets/sft-logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="navbar">
     <div class="nav-inner">
-      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>脑力大世界</span></a>
+      <a href="index.html" class="brand"><img src="assets/sft-logo.svg" alt="SFT" class="brand-logo"><span>脑力大世界</span></a>
       <nav class="nav-links">
         <a href="index.html" class="nav-link">首页</a>
         <a href="puzzles.html" class="nav-link">解谜</a>
@@ -33,13 +34,56 @@
 
   <main class="container">
     <div class="page-head">
-      <div><h1>🧠 脑力题目</h1><p>答对得分，冲上排行榜</p></div>
+      <div><h1>🧠 益智游戏</h1><p>探索数字、图形与空间推理的奥秘</p></div>
       <div class="auth-tabs" style="margin:0">
-        <button id="tabChallenges" class="auth-tab active">题目</button>
-        <button id="tabLightup" class="auth-tab">💡 点灯游戏</button>
-        <button id="tabRank" class="auth-tab">排行榜 🏆</button>
+        <button id="tabChallenges" class="auth-tab active">📋 脑力题目</button>
+        <button id="tabRank" class="auth-tab">🏆 排行榜</button>
       </div>
     </div>
+
+    <!-- 图4样式：项目入口卡片，同一行预留 3 个其他项目空间 -->
+    <section class="arcade-section" id="viewArcade">
+      <div class="arcade-head">益智 <span class="arcade-cog">⚙</span> 游戏</div>
+      <p class="arcade-sub">探索数字、图形与空间推理的奥秘</p>
+      <div class="arcade-grid">
+        <a href="play.html?mode=puzzle&type=lightup" class="arcade-card ac-cyan">
+          <span class="arcade-tag">逻辑推理 · 已上线</span>
+          <div class="arcade-preview">
+            <div class="arcade-mini-grid">
+              <span class="am-n">2</span><span class="am-w"></span><span class="am-b"></span><span class="am-w am-lit">💡</span><span class="am-w"></span>
+              <span class="am-w"></span><span class="am-w am-lit"></span><span class="am-n">1</span><span class="am-w"></span><span class="am-w"></span>
+              <span class="am-b"></span><span class="am-w"></span><span class="am-w"></span><span class="am-w am-lit"></span><span class="am-n">0</span>
+              <span class="am-w"></span><span class="am-n">3</span><span class="am-w am-lit">💡</span><span class="am-w"></span><span class="am-w"></span>
+            </div>
+          </div>
+          <h3>点灯游戏</h3>
+          <p>在黑白格中放置灯泡，用数字线索照亮全部白格。任选盘面大小，自动生成海量唯一解题目，计时冲榜。</p>
+          <div class="arcade-cta">进入游戏 <span>→</span></div>
+        </a>
+        <div class="arcade-card ac-green coming">
+          <span class="arcade-tag">拼图 · 逻辑</span>
+          <div class="arcade-preview arcade-preview-icon">🧩</div>
+          <h3>拼图扫雷</h3>
+          <p>平移碎片拼合盘面，再根据数字线索与目标雷数，推理并标记隐藏的雷位。</p>
+          <div class="arcade-cta">即将上线 <span>→</span></div>
+        </div>
+        <div class="arcade-card ac-teal coming">
+          <span class="arcade-tag">路径推理</span>
+          <div class="arcade-preview arcade-preview-icon">🎣</div>
+          <h3>钓鱼</h3>
+          <p>从渔夫出发，按数字规定的长度连接鱼儿，让互不重叠的钓线铺满整片湖。</p>
+          <div class="arcade-cta">即将上线 <span>→</span></div>
+        </div>
+        <div class="arcade-card ac-amber coming">
+          <span class="arcade-tag">数字推理</span>
+          <div class="arcade-preview arcade-preview-icon">🔢</div>
+          <h3>十数归和</h3>
+          <p>每行填入 0–9 各用一次，让每列的数字相加等于底部目标。</p>
+          <div class="arcade-cta">即将上线 <span>→</span></div>
+        </div>
+      </div>
+      <div class="arcade-foot">—— 观察 · 思考 · 解谜 ——</div>
+    </section>
 
     <div id="myStatus" class="status-strip hidden"></div>
 
@@ -53,37 +97,6 @@
         </div>
       </div>
       <div id="challengesList" class="grid-2"></div>
-    </section>
-
-    <!-- 点灯游戏视图 -->
-    <section id="viewLightup" class="hidden">
-      <div class="lightup-layout">
-        <div class="panel lu-sidebar">
-          <div class="panel-title">💡 选择关卡</div>
-          <div class="lu-jump">
-            <input id="luJumpInput" type="number" min="1" max="259" placeholder="输入编号" />
-            <button id="luJumpBtn" class="btn btn-primary btn-sm">跳转</button>
-          </div>
-          <div class="lu-filter" id="luFilter">
-            <button class="lu-filter-btn active" data-diff="all">全部</button>
-            <button class="lu-filter-btn" data-diff="easy">入门</button>
-            <button class="lu-filter-btn" data-diff="medium">中等</button>
-            <button class="lu-filter-btn" data-diff="hard">进阶</button>
-            <button class="lu-filter-btn" data-diff="master">大师</button>
-            <button class="lu-filter-btn" data-diff="grand">宗师</button>
-            <button class="lu-filter-btn" data-diff="legend">传奇</button>
-          </div>
-          <button id="luRandomBtn" class="btn btn-ghost btn-sm lu-random-btn">🎲 随机换一题</button>
-          <p class="lu-jump-hint" id="luBankHint">海量题库：输入编号快速跳转，或随机抽一题（优先未通关）</p>
-          <div id="lightupList"><div class="loading">加载中…</div></div>
-          <div id="luPager" class="lu-pager"></div>
-        </div>
-        <div class="panel lu-main">
-          <div class="panel-title">🎮 游戏棋盘 <span id="lightupMoves" class="idea-count" style="margin-left:auto"></span></div>
-          <div id="lightupBoard"><div class="loading">先选择一个关卡</div></div>
-          <div id="lightupResult"></div>
-        </div>
-      </div>
     </section>
 
     <!-- 排行榜视图 -->
@@ -111,9 +124,6 @@
   <script src="js/config.js"></script>
   <script src="js/store.js"></script>
   <script src="js/common.js"></script>
-  <script src="js/akari.js"></script>
-  <script src="js/lightup-bank.js"></script>
-  <script src="js/lightup.js"></script>
   <script src="js/challenges.js"></script>
 </body>
 </html>

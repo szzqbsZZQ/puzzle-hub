@@ -20,9 +20,9 @@ const RANK_CONFIG = {
     cols: () => '',
   },
   lightup: {
-    title: '点灯榜', icon: '💡', desc: '按通关关卡数排名，同关数比总步数少者靠前。',
+    title: '点灯榜', icon: '💡', desc: '按通关关卡数排名，同关数比总用时少者靠前。',
     unit: '通关数', fetch: fetchLightupRank,
-    cols: (r) => `<div class="rank-breakdown">总步数 ${r.extra || 0}</div>`,
+    cols: (r) => `<div class="rank-breakdown">${r.hasTime ? '总用时 ' + (r.extra / 1000).toFixed(1) + ' 秒' : '总步数 ' + (r.extra || 0)}</div>`,
   },
   team: {
     title: '团队榜', icon: '👥', desc: '按团队累计积分排名。',

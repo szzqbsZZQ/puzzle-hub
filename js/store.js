@@ -132,10 +132,18 @@ async function fetchPuzzles() {
     return lsGet(K.PUZZLES, []).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   }
   // 不查询 answer 列，防止前端拿到答案
-  const { data, error } = await supabaseClient
+  let { data, error } = await supabaseClient
     .from('puzzles')
     .select('id, creator_id, title, description, content, image_url, html_code, difficulty, category, created_at')
     .order('created_at', { ascending: false });
+  // 兼容尚未执行 upgrade-phase3.sql 的库（缺 html_code 列）
+  if (error && error.code === '42703') {
+    const fallback = await supabaseClient
+      .from('puzzles')
+      .select('id, creator_id, title, description, content, image_url, difficulty, category, created_at')
+      .order('created_at', { ascending: false });
+    data = fallback.data; error = fallback.error;
+  }
   if (error) throw error;
   // 补上作者名（从 profiles）
   const ids = [...new Set((data || []).map(p => p.creator_id))];
@@ -151,12 +159,18 @@ async function addPuzzle(fields, user) {
     const item = { id: 'p' + Date.now(), creator_id: user.id, author: userName(user), ...fields, created_at: new Date().toISOString() };
     puzzles.unshift(item); lsSet(K.PUZZLES, puzzles); return item;
   }
-  const { data, error } = await supabaseClient.from('puzzles').insert({
+  const payload = {
     creator_id: user.id, title: fields.title, description: fields.description || '',
     content: fields.content, image_url: fields.image_url || null,
     html_code: fields.html_code || null,
     answer: fields.answer, difficulty: fields.difficulty, category: fields.category,
-  }).select().single();
+  };
+  let { data, error } = await supabaseClient.from('puzzles').insert(payload).select().single();
+  if (error && error.code === '42703') {
+    delete payload.html_code;
+    const fallback = await supabaseClient.from('puzzles').insert(payload).select().single();
+    data = fallback.data; error = fallback.error;
+  }
   if (error) throw error; return data;
 }
 
@@ -345,8 +359,14 @@ async function getMyProfile() {
     lsSet(K.PROFILES, profiles);
     return profiles[user.id];
   }
+  const cacheKey = 'ph_profile_' + user.id;
   const { data } = await supabaseClient.from('profiles').select('id, username, role, is_banned, bio, created_at').eq('id', user.id).maybeSingle();
-  return data || null;
+  if (data) {
+    try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch (e) {}
+    return data;
+  }
+  // 网络抖动或 RLS 暂时不可读时，回退到本地缓存，避免右上角昵称丢失
+  try { return JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch (e) { return null; }
 }
 
 /** 是否管理员 */
@@ -373,6 +393,14 @@ async function updateUsername(userId, newName) {
   }
   const { error } = await supabaseClient.from('profiles').update({ username: newName }).eq('id', userId);
   if (error) throw error;
+  // 同步本地缓存与 Auth 用户元数据，保证右上角昵称立即刷新
+  try { localStorage.setItem('ph_profile_' + userId, JSON.stringify({ id: userId, username: newName })); } catch (e) {}
+  try {
+    const me = await getSession();
+    if (me && me.id === userId && supabaseClient.auth.updateUser) {
+      await supabaseClient.auth.updateUser({ data: { username: newName } }).catch(() => {});
+    }
+  } catch (e) {}
   return newName;
 }
 
@@ -418,38 +446,45 @@ async function fetchLightupPuzzles() {
   return mergeLocalLightupBank(data || []);
 }
 
-/** 记录点灯通关 */
-async function recordLightupSolve(puzzleId, userId, moves) {
+/** 记录点灯通关（增加用时，逐步弃用步数作为成绩） */
+async function recordLightupSolve(puzzleId, userId, moves, durationMs) {
+  const ms = Math.max(0, Math.round(Number(durationMs) || 0));
+  const localUpsert = () => {
+    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
+    let rec = arr.find(x => x.puzzle_id === puzzleId && x.user_id === userId);
+    if (!rec) { rec = { puzzle_id: puzzleId, user_id: userId, moves, duration_ms: ms, is_solved: true, solved_at: new Date().toISOString() }; arr.push(rec); }
+    else {
+      rec.moves = moves;
+      if (!rec.duration_ms || ms < rec.duration_ms) rec.duration_ms = ms;
+      rec.is_solved = true;
+    }
+    lsSet(K.LIGHTUP_ATTEMPTS, arr);
+    return rec;
+  };
   // 本地题库（非 UUID）在真实模式下记入 localStorage，避免外键报错
-  if (!IS_DEMO_MODE && String(puzzleId).indexOf('lb-') === 0) {
-    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
-    let rec = arr.find(x => x.puzzle_id === puzzleId && x.user_id === userId);
-    if (!rec) { rec = { puzzle_id: puzzleId, user_id: userId, moves, is_solved: true }; arr.push(rec); }
-    else { rec.moves = Math.min(rec.moves, moves); rec.is_solved = true; }
-    lsSet(K.LIGHTUP_ATTEMPTS, arr);
-    return rec;
-  }
-  if (IS_DEMO_MODE) {
-    seedDemo();
-    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
-    let rec = arr.find(x => x.puzzle_id === puzzleId && x.user_id === userId);
-    if (!rec) { rec = { puzzle_id: puzzleId, user_id: userId, moves, is_solved: true }; arr.push(rec); }
-    else { rec.moves = Math.min(rec.moves, moves); rec.is_solved = true; }
-    lsSet(K.LIGHTUP_ATTEMPTS, arr);
-    return rec;
-  }
+  if (IS_DEMO_MODE || String(puzzleId).indexOf('lb-') === 0) return localUpsert();
+
   const { data: existing } = await supabaseClient.from('lightup_attempts')
-    .select('id, moves').eq('puzzle_id', puzzleId).eq('user_id', userId).maybeSingle();
+    .select('id, moves, duration_ms').eq('puzzle_id', puzzleId).eq('user_id', userId).maybeSingle();
+  const patch = { is_solved: true, solved_at: new Date().toISOString(), moves: moves };
+  if (ms > 0) patch.duration_ms = ms;
   if (existing) {
-    const patch = { is_solved: true, solved_at: new Date().toISOString() };
-    if (existing.moves == null || moves < existing.moves) patch.moves = moves;
-    const { data } = await supabaseClient.from('lightup_attempts').update(patch).eq('id', existing.id).select().single();
-    return data;
+    let res = await supabaseClient.from('lightup_attempts').update(patch).eq('id', existing.id).select().single();
+    if (res.error && patch.duration_ms && /duration_ms/.test(res.error.message || '')) {
+      delete patch.duration_ms;
+      res = await supabaseClient.from('lightup_attempts').update(patch).eq('id', existing.id).select().single();
+    }
+    if (res.error) throw res.error;
+    return res.data;
   }
-  const { data } = await supabaseClient.from('lightup_attempts').insert({
-    puzzle_id: puzzleId, user_id: userId, moves, is_solved: true, solved_at: new Date().toISOString(),
-  }).select().single();
-  return data;
+  const payload = Object.assign({ puzzle_id: puzzleId, user_id: userId, is_solved: true, solved_at: new Date().toISOString() }, patch);
+  let res = await supabaseClient.from('lightup_attempts').insert(payload).select().single();
+  if (res.error && payload.duration_ms && /duration_ms/.test(res.error.message || '')) {
+    delete payload.duration_ms;
+    res = await supabaseClient.from('lightup_attempts').insert(payload).select().single();
+  }
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 /** 我的点灯通关记录（真实模式同时合并本地题库进度） */
@@ -832,24 +867,26 @@ async function fetchChallengeRank() {
   return rows.map(r => ({ user_id: r.user_id, username: r.username, value: r.total_points || 0, extra: r.solved_count || 0 }));
 }
 
-/** 点灯榜：按通关关卡数排名（同数比总步数少者靠前） */
+/** 点灯榜：按通关关卡数排名（同数比总用时少者靠前） */
 async function fetchLightupRank() {
-  if (IS_DEMO_MODE) {
-    const arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
-    const names = await allUserNames();
-    const map = {};
-    arr.filter(a => a.is_solved).forEach(a => {
-      const r = map[a.user_id] || { user_id: a.user_id, username: names[a.user_id] || '玩家', value: 0, extra: 0 };
-      r.value += 1; r.extra += (a.moves || 0); map[a.user_id] = r;
-    });
-    return Object.values(map).sort((a, b) => b.value - a.value || a.extra - b.extra);
+  let arr = [];
+  if (IS_DEMO_MODE) arr = lsGet(K.LIGHTUP_ATTEMPTS, []);
+  else {
+    let res = await supabaseClient.from('lightup_attempts').select('user_id, moves, duration_ms, is_solved');
+    if (res.error && /duration_ms/.test(res.error.message || '')) {
+      res = await supabaseClient.from('lightup_attempts').select('user_id, moves, is_solved');
+    }
+    arr = res.data || [];
   }
-  const { data } = await supabaseClient.from('lightup_attempts').select('user_id, moves, is_solved');
   const names = await allUserNames();
   const map = {};
-  (data || []).filter(a => a.is_solved).forEach(a => {
+  arr.filter(a => a.is_solved).forEach(a => {
     const r = map[a.user_id] || { user_id: a.user_id, username: names[a.user_id] || '玩家', value: 0, extra: 0 };
-    r.value += 1; r.extra += (a.moves || 0); map[a.user_id] = r;
+    r.value += 1;
+    // 优先用时；旧记录没有 duration_ms 时回退用步数
+    r.extra += (a.duration_ms != null ? a.duration_ms : (a.moves || 0));
+    r.hasTime = r.hasTime || (a.duration_ms != null);
+    map[a.user_id] = r;
   });
   return Object.values(map).sort((a, b) => b.value - a.value || a.extra - b.extra);
 }

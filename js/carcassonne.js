@@ -25,36 +25,42 @@
    * mono: 'M' 修道院（位于块中心）
    * shield: 盾徽数；start: 起始牌；n: 张数
    */
+  /* 原版 72 张地块清单（24 种图案，数量严格对应图5，4 行 × 6 列）：
+   * edges: [北,东,南,西] 地形，F=草原 R=道路 C=城市
+   * cityGroups: 城市边分组，同组边属于同一座城（索引 0-3）
+   * mono: 'M' 修道院（位于块中心）；shield: 盾徽数；start: 起始牌；n: 张数
+   * 数量：2,4,1,4,5,2 / 1,3,2,3,3,3 / 2,3,2,3,1,3 / 2,1,8,9,4,1 = 72
+   * 盾徽：1+2+2+2+1+2 = 10 枚（与原版一致）
+   */
   const TILE_DEFS = [
-    // —— 修道院 6 ——
+    // —— 第 1 行 ——
+    { edges: 'FFRF', mono: 'M', n: 2, name: '修道院+南路' },
     { edges: 'FFFF', mono: 'M', n: 4, name: '修道院' },
-    { edges: 'FFRF', mono: 'M', n: 2, name: '修道院带路' },
-    // —— 只有路 22 ——
-    { edges: 'RFRF', n: 8, name: '直路' },
-    { edges: 'FRRF', n: 9, name: '弯路' },
-    { edges: 'FRRR', n: 4, name: '三岔路' },
-    { edges: 'RRRR', n: 1, name: '十字路' },
-    // —— 只有城 23 ——
+    { edges: 'CCCC', cityGroups: [[0, 1, 2, 3]], shield: 1, n: 1, name: '四边城(盾)' },
+    { edges: 'CRFR', cityGroups: [[0]], n: 4, name: '北城+东西横路' },
     { edges: 'CFFF', cityGroups: [[0]], n: 5, name: '单边城' },
-    { edges: 'CCFF', cityGroups: [[0, 1]], n: 3, name: '相邻连城' },
-    { edges: 'CCFF', cityGroups: [[0, 1]], shield: 1, n: 2, name: '相邻连城(盾)' },
-    { edges: 'CCFF', cityGroups: [[0], [1]], n: 2, name: '相邻双城' },
-    { edges: 'CFCF', cityGroups: [[0, 2]], n: 2, name: '对角连城' },
-    { edges: 'CFCF', cityGroups: [[0, 2]], shield: 1, n: 1, name: '对角连城(盾)' },
-    { edges: 'CFCF', cityGroups: [[0], [2]], n: 3, name: '对角双城' },
-    { edges: 'CCCF', cityGroups: [[0, 1, 2]], n: 3, name: '三边城' },
-    { edges: 'CCCF', cityGroups: [[0, 1, 2]], shield: 1, n: 1, name: '三边城(盾)' },
-    { edges: 'CCCC', cityGroups: [[0, 1, 2, 3]], shield: 1, n: 1, name: '四边城' },
-    // —— 城+路 21 ——
-    { edges: 'CRFR', cityGroups: [[0]], n: 4, name: '单边城+直路', start: true },
-    { edges: 'CRRF', cityGroups: [[0]], n: 3, name: '单边城+右弯' },
-    { edges: 'CFRR', cityGroups: [[0]], n: 3, name: '单边城+左弯' },
-    { edges: 'CRRR', cityGroups: [[0]], n: 3, name: '单边城+三岔' },
-    { edges: 'CCRR', cityGroups: [[0, 1]], n: 3, name: '连城+弯' },
-    { edges: 'CCRR', cityGroups: [[0, 1]], shield: 1, n: 1, name: '连城+弯(盾)' },
-    { edges: 'CCRR', cityGroups: [[0, 1]], shield: 2, n: 1, name: '连城+弯(双盾)' },
-    { edges: 'CCCR', cityGroups: [[0, 1, 2]], n: 1, name: '三边城+路' },
-    { edges: 'CCCR', cityGroups: [[0, 1, 2]], shield: 1, n: 2, name: '三边城+路(盾)' },
+    { edges: 'FCFC', cityGroups: [[1, 3]], shield: 1, n: 2, name: '东西双边直城(盾)' },
+    // —— 第 2 行 ——
+    { edges: 'FCFC', cityGroups: [[1, 3]], n: 1, name: '东西双边直城' },
+    { edges: 'CFCF', cityGroups: [[0], [2]], n: 3, name: '南北分离双城' },
+    { edges: 'CCFF', cityGroups: [[0, 1]], n: 2, name: '相邻连城' },
+    { edges: 'CRRF', cityGroups: [[0]], n: 3, name: '北城+东南拐路' },
+    { edges: 'CFFR', cityGroups: [[0]], n: 3, name: '北城+西南拐路' },
+    { edges: 'CRRR', cityGroups: [[0]], mono: 'M', n: 3, name: '北城+修道院+三岔路' },
+    // —— 第 3 行 ——
+    { edges: 'CFFC', cityGroups: [[0, 3]], shield: 1, n: 2, name: '西北斜城(盾)' },
+    { edges: 'CFFC', cityGroups: [[0, 3]], n: 3, name: '西北斜城' },
+    { edges: 'CRRC', cityGroups: [[0, 3]], shield: 1, n: 2, name: '西北斜城+东南拐路(盾)' },
+    { edges: 'CRRC', cityGroups: [[0, 3]], n: 3, name: '西北斜城+东南拐路' },
+    { edges: 'CCFC', cityGroups: [[0, 1, 3]], shield: 1, n: 1, name: '三边城(盾)' },
+    { edges: 'CCFC', cityGroups: [[0, 1, 3]], n: 3, name: '三边城' },
+    // —— 第 4 行 ——
+    { edges: 'CCRC', cityGroups: [[0, 1, 3]], shield: 1, n: 2, name: '三边城+南路(盾)' },
+    { edges: 'CCRC', cityGroups: [[0, 1, 3]], n: 1, name: '三边城+南路' },
+    { edges: 'FRFR', n: 8, name: '道路直段' },
+    { edges: 'FFRR', n: 9, name: '道路转角' },
+    { edges: 'RRRR', mono: 'M', n: 4, name: '修道院+十字路' },
+    { edges: 'RRRR', mono: 'M', n: 1, name: '修道院+十字路(起始)', start: true },
   ];
 
   function shuffle(arr) {
@@ -112,7 +118,7 @@
   }
 
   // BGA 风格配色：柔和草原绿、米白道路、沙色城镇、浅天蓝底
-  const COLOR = { F: '#8cc46a', F_LINE: '#7eb65d', ROAD_OUT: '#d9c3a5', ROAD_IN: '#fbf5ec', CITY: '#f0d5ad', CITY_LINE: '#b48955', MONO: '#f4e3c1' };
+  const COLOR = { F: '#8cc46a', F_LINE: '#7eb65d', ROAD_OUT: '#d9c3a5', ROAD_IN: '#f7f7f2', CITY: '#e8c497', CITY_LINE: '#b48955', MONO: '#f4e3c1' };
 
   function createGame(opts) {
     opts = opts || {};
@@ -297,14 +303,16 @@
         });
       });
       const roadRootInfo = {};
+      const roadEdgeMap = {};
       tileKeys.forEach(k => {
         const t = state.board[k];
         const [x, y] = k.split(',').map(Number);
         [0, 1, 2, 3].forEach(e => {
           if (t.edges[e] !== 'R') return;
           const root = roadDsu.find(roadNode(k, e));
-          if (!roadRootInfo[root]) roadRootInfo[root] = { tiles: {}, open: false };
+          if (!roadRootInfo[root]) roadRootInfo[root] = { tiles: {}, open: false, edges: [] };
           roadRootInfo[root].tiles[k] = true;
+          roadRootInfo[root].edges.push(k + ':' + e);
           const nb = neighbors(x, y)[e];
           const nt = tileAt(nb.x, nb.y);
           if (!nt || nt.edges[(e + 2) % 4] !== 'R') roadRootInfo[root].open = true;
@@ -314,6 +322,7 @@
         const info = roadRootInfo[root];
         const id = 'r:' + Object.keys(info.tiles).sort().join('|');
         features.road[id] = { id: id, type: 'road', tiles: info.tiles, complete: !info.open };
+        info.edges.forEach(ke => { roadEdgeMap[ke] = id; });
       });
 
       // —— 修道院 ——
@@ -371,19 +380,37 @@
           fieldRootInfo[root].corners.push(k + ':' + c);
         }
       });
+      const cornerFieldMap = {};
       Object.keys(fieldRootInfo).forEach(root => {
         const info = fieldRootInfo[root];
         const id = 'f:' + Object.keys(info.tiles).sort().join('|');
         features.field[id] = { id: id, type: 'field', tiles: info.tiles, corners: info.corners, complete: false };
+        info.corners.forEach(cc => { cornerFieldMap[cc] = id; });
       });
 
-      return { features: features, cityEdgeMap: cityEdgeMap };
+      return { features: features, cityEdgeMap: cityEdgeMap, roadEdgeMap: roadEdgeMap, cornerFieldMap: cornerFieldMap };
     }
 
-    /** 特征 ID 由所属地块集合拼成，棋盘扩张后会变化；把已放米宝的 fid 同步到当前特征 ID */
-    function remapMeeples(feats) {
+    /** 特征 ID 由所属地块集合拼成，棋盘扩张后会变化。
+     * 每枚米宝记录不可变的 anchor（地块 + 边/角/修道院），据此精确重算当前 fid，
+     * 彻底解决特征扩张后 fid 失配导致米宝无法收回的问题。 */
+    function remapMeeples(analysis) {
+      const cityEdgeMap = analysis.cityEdgeMap || {};
+      const roadEdgeMap = analysis.roadEdgeMap || {};
+      const cornerFieldMap = analysis.cornerFieldMap || {};
+      const feats = analysis.features || analysis;
       tileKeysArr().forEach(k => {
         (state.board[k].meeples || []).forEach(m => {
+          const a = m.anchor;
+          if (a) {
+            let fid = null;
+            if (a.type === 'city') fid = cityEdgeMap[a.k + ':' + a.e];
+            else if (a.type === 'road') fid = roadEdgeMap[a.k + ':' + a.e];
+            else if (a.type === 'mono') fid = 'm:' + a.k;
+            else if (a.type === 'field') fid = cornerFieldMap[a.k + ':' + a.c];
+            if (fid) { m.fid = fid; m.type = a.type; return; }
+          }
+          // 兼容旧存档（无 anchor）：按类型与旧 tile 集合匹配
           const type = m.type || String(m.fid).split(':')[0];
           const bucket = feats[type];
           if (!bucket) return;
@@ -408,7 +435,7 @@
     function meepleOptions(x, y, tile) {
       const analysis = analyzeFeatures();
       const feats = analysis.features;
-      remapMeeples(feats);
+      remapMeeples(analysis);
       const k = key(x, y);
       const occupied = featuresWithMeeple(feats);
       const byType = { city: [], road: [], mono: [], field: [] };
@@ -424,7 +451,22 @@
         const list = byType[type].filter(f => !occupied[f.id]);
         if (!list.length) return;
         list.sort((a, b) => Object.keys(b.tiles).length - Object.keys(a.tiles).length);
-        opts.push({ id: list[0].id, type: type });
+        const f = list[0];
+        let anchor = { k: k, type: type };
+        if (type === 'city') {
+          // 找属于该城市特征的一条城市边
+          for (let e = 0; e < 4; e++) {
+            if (analysis.cityEdgeMap[k + ':' + e] === f.id) { anchor.e = e; break; }
+          }
+        } else if (type === 'road') {
+          for (let e = 0; e < 4; e++) {
+            if (analysis.roadEdgeMap[k + ':' + e] === f.id) { anchor.e = e; break; }
+          }
+        } else if (type === 'field') {
+          const corner = f.corners.find(c => c.indexOf(k + ':') === 0);
+          if (corner) anchor.c = +corner.split(':')[1];
+        }
+        opts.push({ id: f.id, type: type, anchor: anchor });
       });
       return opts;
     }
@@ -459,8 +501,9 @@
 
     /** 结算所有已完成且有米宝的特征，并回收米宝 */
     function scoreCompleted() {
-      const feats = analyzeFeatures().features;
-      remapMeeples(feats);
+      const analysis = analyzeFeatures();
+      const feats = analysis.features;
+      remapMeeples(analysis);
       const events = [];
       ['road', 'city', 'mono'].forEach(type => {
         Object.values(feats[type]).forEach(f => {
@@ -530,7 +573,7 @@
       const t = state.board[key(state._lastPlace.x, state._lastPlace.y)];
       t.meeples = t.meeples || [];
       const opt = allowed.find(o => o.id === fid);
-      t.meeples.push({ owner: state.turn, fid: fid, type: opt ? opt.type : undefined });
+      t.meeples.push({ owner: state.turn, fid: fid, type: opt ? opt.type : undefined, anchor: opt ? opt.anchor : undefined });
       p.meeple -= 1;
       log(state.players[state.turn].name + '派出 1 枚米宝');
       finishTurn();
@@ -610,7 +653,7 @@
       state.validSpots = [];
       const analysis = analyzeFeatures();
       const feats = analysis.features;
-      remapMeeples(feats);
+      remapMeeples(analysis);
 
       // 未完成道路/修道院：每块 1 分；未完成城市：每块 1 分 + 盾徽 1 分
       ['road', 'mono', 'city'].forEach(type => {
@@ -641,6 +684,14 @@
         });
         const pts = Object.keys(touched).length * 3;
         if (pts > 0) payClaim(claims, pts, null, 'field');
+      });
+
+      // 终局兜底：回收所有仍留在版图上的米宝，保证 手牌米宝 + 场上米宝 = 7 守恒
+      tileKeysArr().forEach(k => {
+        (state.board[k].meeples || []).forEach(m => {
+          if (state.players[m.owner]) state.players[m.owner].meeple += 1;
+        });
+        state.board[k].meeples = [];
       });
 
       log('终局：' + state.players[0].name + ' ' + state.players[0].score + ' 分 : ' +
@@ -777,7 +828,7 @@
         // 同一格只显示当前朝向的一个按钮，避免不同旋转方向互相遮挡
         state.validSpots.filter(s => s.rot === state.currentRot).forEach(s => {
           const left = (s.x - minX) * CELL, top = (s.y - minY) * CELL;
-          spotsHtml += '<button class="ca-spot ca-spot-cur" data-spot="' + s.x + ',' + s.y + ',' + s.rot +
+          spotsHtml += '<button class="ca-spot ca-spot-cur" data-confirm="确定把这块地放到此位置吗？放置后不可撤销。" data-spot="' + s.x + ',' + s.y + ',' + s.rot +
             '" style="left:' + left + 'px;top:' + top + 'px" title="放置此方向"></button>';
         });
       }
@@ -799,9 +850,9 @@
         handHtml = '<div class="ca-hand ca-meeple-phase"><div class="ca-hand-info">' +
           '<div class="ca-hand-name">🗿 是否派出米宝？</div>' +
           '<div class="ca-meeple-opts">' + (opts.length ? opts.map(o =>
-            '<button class="btn btn-ghost btn-sm" data-meeple="' + esc(o.id) + '">' + (ROLE_NAME[o.type] || o.type) + '</button>'
+            '<button class="btn btn-ghost btn-sm" data-confirm="确定把米宝派到这个地形吗？" data-meeple="' + esc(o.id) + '">' + (ROLE_NAME[o.type] || o.type) + '</button>'
           ).join('') : '<span class="ca-hand-tip">该地块无可占领特征</span>') + '</div>' +
-          '<button class="btn btn-primary btn-sm" data-act="skip">跳过</button>' +
+          '<button class="btn btn-primary btn-sm" data-act="skip" data-confirm="确定本回合不派米宝吗？">跳过</button>' +
           '</div></div>';
       } else if (state.ended || ended) {
         handHtml = '<div class="ca-hand"><div class="ca-hand-info"><div class="ca-hand-name">🏁 对局结束 · ' +

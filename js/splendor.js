@@ -586,8 +586,8 @@
         return gemChip(k, need[k], short ? 'sg-need' : 'sg-have');
       }).join('');
       const dColor = GEM_MAP[card.discount] ? GEM_MAP[card.discount].color : '#cbd5e1';
-      const act = where === 'reserved' ? 'data-act="buy-reserved" data-idx="' + idx + '"'
-        : 'data-act="buy-market" data-tier="' + card.tier + '" data-idx="' + idx + '"';
+      const act = where === 'reserved' ? 'data-act="buy-reserved" data-confirm="确定购买这张预定卡吗？将支付宝石并获得声望分与折扣。" data-idx="' + idx + '"'
+        : 'data-act="buy-market" data-confirm="确定购买这张发展卡吗？将支付宝石并获得声望分与永久折扣。" data-tier="' + card.tier + '" data-idx="' + idx + '"';
       const clickable = state.turn === 'player' && state.phase === 'normal' ? '' : 'sg-locked';
       return '<div class="sg-card ' + (afford ? 'sg-afford' : '') + ' ' + clickable + '" ' + act + '>' +
         '<div class="sg-card-top"><span class="sg-pts">' + card.points + ' 分</span>' +
@@ -647,14 +647,14 @@
           else hint = '点宝石选择：不同色最多 3 种，再点同色一次可改拿 2 枚（银行≥4）· 已选 ' + sel.length + '/3';
           actionHtml =
             '<span class="sg-tip sg-take-hint">' + hint + '</span>' +
-            '<button class="btn btn-primary" data-act="ask-take">确认拿取</button>' +
+            '<button class="btn btn-primary" data-act="ask-take" data-confirm="确定拿取所选宝石吗？本回合行动将结束。">确认拿取</button>' +
             '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>';
         } else if (state.phase === 'reserve') {
           actionHtml = '<button class="btn btn-ghost" data-act="cancel-phase">取消</button>' +
             '<span class="sg-tip">点一张明牌预定，或盲抽牌堆顶：</span>' +
-            '<button class="btn btn-ghost btn-sm" data-act="reserve-deck" data-tier="1">盲抽 Lv1</button>' +
-            '<button class="btn btn-ghost btn-sm" data-act="reserve-deck" data-tier="2">盲抽 Lv2</button>' +
-            '<button class="btn btn-ghost btn-sm" data-act="reserve-deck" data-tier="3">盲抽 Lv3</button>';
+            '<button class="btn btn-ghost btn-sm" data-confirm="确定盲抽并预定这张牌吗？将获得 1 枚黄金并结束本回合。" data-act="reserve-deck" data-tier="1">盲抽 Lv1</button>' +
+            '<button class="btn btn-ghost btn-sm" data-confirm="确定盲抽并预定这张牌吗？将获得 1 枚黄金并结束本回合。" data-act="reserve-deck" data-tier="2">盲抽 Lv2</button>' +
+            '<button class="btn btn-ghost btn-sm" data-confirm="确定盲抽并预定这张牌吗？将获得 1 枚黄金并结束本回合。" data-act="reserve-deck" data-tier="3">盲抽 Lv3</button>';
         } else if (state.phase === 'discard') {
           actionHtml = '<button class="btn btn-primary" data-act="discard-done" ' + (state.discardLeft > 0 ? 'disabled' : '') + '>完成丢弃</button>' +
             '<span class="sg-tip">还需丢弃 ' + state.discardLeft + ' 枚</span>';

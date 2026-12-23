@@ -18,17 +18,17 @@ let currentContentType = 'puzzles';
 
   // 主 Tab
   const sections = { review: $('adminReview'), content: $('adminContent'), users: $('adminUsers') };
+  const openAdminTab = (key) => {
+    if (!sections[key]) key = 'review';
+    document.querySelectorAll('#adminPanel > .auth-tabs .auth-tab').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === key));
+    Object.values(sections).forEach(s => s.classList.add('hidden'));
+    sections[key].classList.remove('hidden');
+    if (key === 'review') loadReview();
+    if (key === 'content') loadContent();
+    if (key === 'users') loadUsers();
+  };
   document.querySelectorAll('#adminPanel > .auth-tabs .auth-tab').forEach(btn => {
-    btn.onclick = () => {
-      document.querySelectorAll('#adminPanel > .auth-tabs .auth-tab').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      Object.values(sections).forEach(s => s.classList.add('hidden'));
-      const key = btn.getAttribute('data-tab');
-      sections[key].classList.remove('hidden');
-      if (key === 'review') loadReview();
-      if (key === 'content') loadContent();
-      if (key === 'users') loadUsers();
-    };
+    btn.onclick = () => openAdminTab(btn.getAttribute('data-tab'));
   });
 
   // 内容类型子 Tab
@@ -41,7 +41,8 @@ let currentContentType = 'puzzles';
     };
   });
 
-  loadReview();
+  const paramTab = new URLSearchParams(location.search).get('tab');
+  openAdminTab(paramTab || 'review');
 })();
 
 /** 加载待审核内容 */

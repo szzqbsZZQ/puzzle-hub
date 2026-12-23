@@ -2,7 +2,7 @@
  * 解谜模块逻辑：列表、出题、做题
  * ============================================================ */
 
-let currentUser = null;
+// currentUser / currentProfile 由 common.js 全局提供
 let puzzles = [];
 let mySolves = {};
 let activePuzzle = null;

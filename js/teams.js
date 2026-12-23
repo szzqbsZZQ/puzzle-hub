@@ -23,19 +23,57 @@ function initTabs() {
     tabs[key].btn.classList.add('active');
     tabs[key].view.classList.remove('hidden');
     if (key === 'rank') { renderRank(); renderHistory(); }
-    if (key === 'game') ensureActiveGame();
   };
   tabs.team.btn.onclick = () => activate('team');
   tabs.game.btn.onclick = () => activate('game');
   tabs.rank.btn.onclick = () => activate('rank');
   window.__activateTeamTab = activate;
+  // 支持从顶部二级菜单深链进入，如 teams.html?tab=game
+  try {
+    const tab = new URLSearchParams(location.search).get('tab');
+    if (tab && tabs[tab]) activate(tab);
+  } catch (e) {}
 }
 
-/* ---------- 桌游切换 ---------- */
+/* ---------- 桌游切换与独立页面入口 ---------- */
 function initGameSwitch() {
   document.querySelectorAll('.game-switch-btn').forEach(btn => {
     btn.onclick = () => switchGame(btn.getAttribute('data-game'));
   });
+  // 填充完整原版规则
+  if (window.GAME_RULES_HTML) {
+    Object.keys(GAME_RULES_HTML).forEach(g => {
+      const el = $('rules-' + g);
+      if (el) el.innerHTML = GAME_RULES_HTML[g];
+    });
+  }
+  // 对局进入独立页面，不在当前页面内嵌
+  document.querySelectorAll('[data-launch]').forEach(btn => {
+    btn.onclick = () => gotoGamePage(btn.getAttribute('data-launch'));
+  });
+  document.querySelectorAll('[data-copy]').forEach(btn => {
+    btn.onclick = () => copyGameInvite(btn.getAttribute('data-copy'));
+  });
+}
+function gamePageUrl(name) {
+  const tid = $('gameTeamSelect') ? $('gameTeamSelect').value : '';
+  return 'play.html?mode=game&game=' + encodeURIComponent(name) + (tid ? '&team=' + encodeURIComponent(tid) : '');
+}
+function gotoGamePage(name) {
+  location.href = gamePageUrl(name);
+}
+function copyGameInvite(name) {
+  const url = location.origin + location.pathname.replace(/[^/]*$/, '') + gamePageUrl(name);
+  const done = () => showToast('邀请链接已复制，发给好友即可一起玩 🔗');
+  try {
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(done).catch(() => fallback(url, done));
+    else fallback(url, done);
+  } catch (e) { fallback(url, done); }
+}
+function fallback(url, done) {
+  const ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) { showToast('复制失败，请手动复制地址栏链接'); }
+  document.body.removeChild(ta);
 }
 function switchGame(name) {
   activeGame = name;
@@ -44,13 +82,6 @@ function switchGame(name) {
   $('gameStoneage').classList.toggle('hidden', name !== 'stoneage');
   $('gameCarcassonne').classList.toggle('hidden', name !== 'carcassonne');
   $('gameWingspan').classList.toggle('hidden', name !== 'wingspan');
-  ensureActiveGame();
-}
-function ensureActiveGame() {
-  if (activeGame === 'stoneage') ensureStoneage();
-  else if (activeGame === 'carcassonne') ensureCarcassonne();
-  else if (activeGame === 'wingspan') ensureWingspan();
-  else ensureGame();
 }
 
 /* ---------- 我的团队 ---------- */

@@ -187,19 +187,19 @@ async function renderRank() {
 /** Tab 切换 */
 function initTabs() {
   const tabs = {
-    c: { btn: $('tabChallenges'), view: $('viewChallenges') },
-    l: { btn: $('tabLightup'), view: $('viewLightup') },
-    r: { btn: $('tabRank'), view: $('viewRank') },
+    c: { btn: $('tabChallenges'), views: [$('viewChallenges'), $('viewArcade')] },
+    r: { btn: $('tabRank'), views: [$('viewRank')] },
   };
   const activate = (key) => {
-    Object.values(tabs).forEach(t => { t.btn.classList.remove('active'); t.view.classList.add('hidden'); });
+    Object.values(tabs).forEach(t => {
+      t.btn.classList.remove('active');
+      t.views.forEach(v => v && v.classList.add('hidden'));
+    });
     tabs[key].btn.classList.add('active');
-    tabs[key].view.classList.remove('hidden');
+    tabs[key].views.forEach(v => v && v.classList.remove('hidden'));
     if (key === 'r') renderRank();
-    if (key === 'l') initLightup();
   };
   tabs.c.btn.onclick = () => activate('c');
-  tabs.l.btn.onclick = () => activate('l');
   tabs.r.btn.onclick = () => activate('r');
 }
 

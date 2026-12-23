@@ -52,7 +52,7 @@ let currentProfile = null;
       '<div class="sp-orbit sp-orbit-b"></div>' +
       '<div class="sp-orbit-dots">' + orbitStars + '</div>' +
       '<div class="sp-halo"></div>' +
-      '<div class="sp-emblem"><span>✦</span></div>' +
+      '<div class="sp-emblem"><img src="assets/sft-logo.svg" alt="SFT" /></div>' +
     '</div>' +
     '<div class="sp-content">' +
       '<div class="sp-welcome">W E L C O M E&nbsp;&nbsp;T O</div>' +
@@ -135,12 +135,19 @@ function openRenameModal(targetUserId, targetName, onDone) {
       await updateUsername(targetUserId, val);
       mask.classList.add('hidden');
       showToast('昵称已更新');
+      // 立即刷新右上角昵称与二级菜单，不依赖整页重载
+      await renderAuthUI();
+      if (currentUser && targetUserId === currentUser.id) renderUserMenuOnly();
       if (onDone) onDone(val);
-      else location.reload();
     } catch (e) {
       $('renameResult').innerHTML = `<div class="result-box result-no">${escapeHtml(e.message || e)}</div>`;
     } finally { btn.disabled = false; }
   };
+}
+
+/** 当前显示名：优先 profiles.username，其次 Auth 元数据 */
+function displayName() {
+  return (currentProfile && currentProfile.username) || (currentUser ? userName(currentUser) : '玩家');
 }
 
 /** 渲染顶部登录状态 + 用户菜单 */
@@ -156,13 +163,88 @@ async function renderAuthUI() {
   if (loggedIn) {
     const chip = $('userChip');
     if (chip) {
-      chip.textContent = '👋 ' + (currentProfile && currentProfile.username ? currentProfile.username : userName(currentUser)) + (currentProfile && currentProfile.role === 'admin' ? ' 👑' : '');
+      chip.textContent = '👋 ' + displayName() + (currentProfile && currentProfile.role === 'admin' ? ' 👑' : '');
+      chip.title = displayName();
       chip.classList.add('user-menu-trigger');
       chip.onclick = (e) => { e.stopPropagation(); toggleUserMenu(); };
     }
   }
   buildUserMenu(loggedIn);
+  buildNavMenus();
   return currentUser;
+}
+
+/** 仅刷新用户下拉菜单（改名后同步） */
+function renderUserMenuOnly() {
+  buildUserMenu(!!currentUser);
+  buildNavMenus();
+}
+
+/** 顶部二级菜单：收纳全部功能 + 管理员操作栏 */
+function buildNavMenus() {
+  const actions = document.querySelector('.nav-actions');
+  if (!actions) return;
+  const isAdminUser = !!(currentProfile && currentProfile.role === 'admin');
+  let more = $('navMoreDrop');
+  if (!more) {
+    more = document.createElement('div');
+    more.id = 'navMoreDrop';
+    more.className = 'nav-dropdown';
+    actions.insertBefore(more, actions.firstChild);
+  }
+  const here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  const links = [
+    ['index.html', '🏠', '首页'],
+    ['puzzles.html', '🧩', '解谜'],
+    ['challenges.html', '🧠', '益智游戏 / 脑力题目'],
+    ['play.html?mode=puzzle&type=lightup', '💡', '点灯游戏'],
+    ['teams.html', '👥', '团队'],
+    ['teams.html?tab=game', '🎴', '桌游对战'],
+    ['multiplayer.html', '🌐', '联机对战'],
+    ['rank.html', '🏆', '排行榜'],
+    ['profile.html', '👤', '个人主页'],
+  ];
+  more.innerHTML =
+    '<button class="btn btn-ghost nav-drop-btn" id="navMoreBtn" aria-haspopup="true">☰ 全部功能 <span class="nav-caret">▾</span></button>' +
+    '<div class="nav-drop-menu" id="navMoreMenu">' +
+      links.map(([href, ico, text]) => `<a href="${href}" class="nav-drop-item ${href.split('?')[0] === here ? 'cur' : ''}"><span>${ico}</span>${text}</a>`).join('') +
+      '<div class="nav-drop-sep"></div>' +
+      '<a href="diagnose.html" class="nav-drop-item"><span>🩺</span>诊断工具</a>' +
+      '<a href="README.md" target="_blank" class="nav-drop-item"><span>📘</span>项目说明</a>' +
+    '</div>';
+  bindDropdown(more, $('navMoreBtn'));
+
+  let admin = $('navAdminDrop');
+  if (isAdminUser) {
+    if (!admin) {
+      admin = document.createElement('div');
+      admin.id = 'navAdminDrop';
+      admin.className = 'nav-dropdown';
+      actions.insertBefore(admin, more.nextSibling);
+    }
+    const adminHere = here === 'admin.html';
+    admin.innerHTML =
+      '<button class="btn btn-primary btn-sm nav-drop-btn" id="navAdminBtn" aria-haspopup="true">🛡️ 管理 <span class="nav-caret">▾</span></button>' +
+      '<div class="nav-drop-menu nav-drop-menu-right" id="navAdminMenu">' +
+        `<a href="admin.html" class="nav-drop-item ${adminHere ? 'cur' : ''}"><span>🛡️</span>管理后台</a>` +
+        '<a href="admin.html?tab=review" class="nav-drop-item"><span>⏳</span>内容审核</a>' +
+        '<a href="admin.html?tab=content" class="nav-drop-item"><span>🗑️</span>内容管理</a>' +
+        '<a href="admin.html?tab=users" class="nav-drop-item"><span>👥</span>用户管理</a>' +
+      '</div>';
+    bindDropdown(admin, $('navAdminBtn'));
+  } else if (admin) {
+    admin.remove();
+  }
+}
+
+function bindDropdown(wrap, btn) {
+  if (!wrap || !btn) return;
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const wasOpen = wrap.classList.contains('open');
+    document.querySelectorAll('.nav-dropdown.open').forEach(d => d.classList.remove('open'));
+    if (!wasOpen) wrap.classList.add('open');
+  };
 }
 
 function buildUserMenu(loggedIn) {
@@ -212,14 +294,68 @@ function initDemoBanner() {
   if (banner && IS_DEMO_MODE) banner.classList.remove('hidden');
 }
 
+/* ============================================================
+ * 二次确认：对带 data-confirm 的按钮在捕获阶段拦截，弹美观确认框
+ * ============================================================ */
+let _confirmResolve = null;
+function showConfirmModal(msg) {
+  let mask = $('phConfirmModal');
+  if (!mask) {
+    mask = document.createElement('div');
+    mask.id = 'phConfirmModal';
+    mask.className = 'modal-mask hidden';
+    mask.innerHTML = `<div class="modal pp-modal-sm">
+      <h3>⚠️ 操作二次确认</h3>
+      <p id="phConfirmMsg" style="font-size:14px;line-height:1.7;margin:14px 0 20px"></p>
+      <div class="form-foot" style="justify-content:flex-end">
+        <button class="btn btn-ghost" id="phConfirmCancel">再想想</button>
+        <button class="btn btn-primary" id="phConfirmOk">确认执行</button>
+      </div>
+    </div>`;
+    document.body.appendChild(mask);
+    $('phConfirmCancel').onclick = () => closeConfirm(false);
+    $('phConfirmOk').onclick = () => closeConfirm(true);
+    mask.onclick = (e) => { if (e.target === mask) closeConfirm(false); };
+  }
+  $('phConfirmMsg').textContent = msg || '确定要执行此操作吗？';
+  mask.classList.remove('hidden');
+  return new Promise(resolve => { _confirmResolve = resolve; });
+}
+function closeConfirm(ok) {
+  const mask = $('phConfirmModal');
+  if (mask) mask.classList.add('hidden');
+  const fn = _confirmResolve; _confirmResolve = null;
+  if (fn) fn(!!ok);
+}
+function initActionConfirm() {
+  if (initActionConfirm._done) return;
+  initActionConfirm._done = true;
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-confirm]');
+    if (!btn || btn.dataset.confirmed === '1') return;
+    const msg = btn.getAttribute('data-confirm');
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    showConfirmModal(msg).then(ok => {
+      if (!ok) return;
+      btn.dataset.confirmed = '1';
+      try { btn.click(); } finally { setTimeout(() => { delete btn.dataset.confirmed; }, 60); }
+    });
+  }, true);
+}
+
 /** 页面通用初始化 */
 async function initCommon() {
+  initActionConfirm();
   initDemoBanner();
   await renderAuthUI();
   document.addEventListener('click', (e) => {
     const menu = $('userMenu');
     if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && e.target.id !== 'userChip') {
       menu.classList.add('hidden');
+    }
+    if (!e.target.closest || !e.target.closest('.nav-dropdown')) {
+      document.querySelectorAll('.nav-dropdown.open').forEach(d => d.classList.remove('open'));
     }
   });
 }

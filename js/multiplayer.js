@@ -29,18 +29,32 @@ const MP_GAME_NAMES = { splendor: '璀璨宝石', stoneage: '石器时代', carc
   $('mpCreateBtn').onclick = createRoom;
   $('mpJoinBtn').onclick = joinRoom;
   $('mpCopyCode').onclick = copyCode;
+  const inviteBtn = $('mpCopyInvite');
+  if (inviteBtn) inviteBtn.onclick = () => {
+    const code = $('mpRoomCode').textContent;
+    const url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'play.html?mode=room&code=' + code + '&game=' + (mpGameType || '');
+    try {
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => showToast('邀请链接已复制，好友打开即可进房间 🔗'));
+      else throw new Error('fallback');
+    } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('邀请链接已复制，好友打开即可进房间 🔗'); } catch (e2) { showToast('复制失败，请手动复制地址栏链接'); }
+      document.body.removeChild(ta);
+    }
+  };
   $('mpLeaveBtn').onclick = leaveRoom;
   $('mpGameSelect').onchange = onGameSelectChange;
 
-  // 支持 ?room=XXXXXX&game=xxx 直接加入
+  // 支持 ?room=XXXXXX&game=xxx 直接加入；?mode=room&code=XXXXXX 在独立游玩页自动进房
   try {
     const params = new URLSearchParams(location.search);
-    const code = (params.get('room') || '').toUpperCase();
+    const code = (params.get('room') || params.get('code') || '').toUpperCase();
     if (code.length === 6) {
       $('mpJoinCode').value = code;
       const g = params.get('game');
       if (g && MP_GAME_NAMES[g]) $('mpGameSelect').value = g;
       onGameSelectChange();
+      if (params.get('mode') === 'room') joinRoom();
     }
   } catch (e) {}
 

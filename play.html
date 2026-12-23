@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>游玩 · 脑力大世界</title>
+  <link rel="icon" href="assets/sft-logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a href="index.html" class="brand"><img src="assets/sft-logo.svg" alt="SFT" class="brand-logo"><span>脑力大世界</span></a>
+      <nav class="nav-links">
+        <a href="index.html" class="nav-link">首页</a>
+        <a href="puzzles.html" class="nav-link">解谜</a>
+        <a href="challenges.html" class="nav-link">益智游戏</a>
+        <a href="teams.html" class="nav-link">团队</a>
+        <a href="multiplayer.html" class="nav-link">联机对战</a>
+        <a href="rank.html" class="nav-link">排行榜</a>
+      </nav>
+      <nav class="nav-actions">
+        <span id="userChip" class="user-chip hidden"></span>
+        <a id="loginLink" href="login.html" class="btn btn-ghost">登录</a>
+        <a id="registerLink" href="login.html?mode=register" class="btn btn-primary">免费注册</a>
+        <button id="logoutBtn" class="btn btn-ghost hidden">退出</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container play-main">
+    <!-- 顶部工具条 -->
+    <div class="pp-topbar">
+      <a href="index.html" class="btn btn-ghost btn-sm">← 返回首页</a>
+      <div class="pp-top-actions">
+        <button class="pp-icon-btn" id="ppShareBtn" title="一键复制邀请链接">🔗</button>
+        <button class="pp-icon-btn" id="ppRulesBtn" title="玩法规则">❓</button>
+        <button class="pp-icon-btn" id="ppRankBtn" title="单项目排行榜">🏆</button>
+      </div>
+    </div>
+
+    <!-- ========== 谜题 / 点灯模式（参考图1） ========== -->
+    <section id="viewPuzzle">
+      <div class="pp-hero">
+        <h1 id="ppTitle">点灯</h1>
+        <div class="pp-sub" id="ppSub">LIGHTUP · LOGIC PUZZLE</div>
+        <div class="pp-hero-actions">
+          <button class="btn btn-primary" id="ppRandomBtn">🎲 随机新题</button>
+          <button class="btn btn-ghost" id="ppCodeBtn">指定编号</button>
+        </div>
+      </div>
+
+      <div class="pp-statusbar">
+        <span class="pp-mode-tag">练习模式</span>
+        <span class="pp-status-right">
+          <span id="ppSizeInfo">盘面 6×6</span>
+          <span id="ppLitInfo">已点亮 0 / 0</span>
+          <span id="ppTimerInfo">用时 00:00</span>
+          <label class="pp-size-select">盘面
+            <select id="ppSizeSelect">
+              <option value="5">5×5</option>
+              <option value="6" selected>6×6</option>
+              <option value="8">8×8</option>
+              <option value="10">10×10</option>
+            </select>
+          </label>
+        </span>
+      </div>
+
+      <div class="pp-layout">
+        <div class="panel pp-board-panel">
+          <div class="pp-panel-title"><span id="ppBoardLabel">练习 · 点灯盘面 · 编号 ------</span>
+            <span class="pp-badge" id="ppDiffBadge">自动生成</span>
+          </div>
+          <div id="ppBoard"></div>
+          <p class="pp-tip" id="ppBoardTip">任意位置点击放灯，再点变叉，再点清空；沿已有线拖动可擦除。目标：照亮所有白格。</p>
+          <div class="pp-toolbar">
+            <button class="btn btn-ghost btn-sm" id="ppUndoBtn">↩ 撤销</button>
+            <button class="btn btn-ghost btn-sm" id="ppClearBtn">🧹 清除标记</button>
+            <button class="btn btn-ghost btn-sm" id="ppResetBtn">↺ 重置</button>
+            <button class="btn btn-primary btn-sm" id="ppCheckBtn">✓ 验证答案</button>
+          </div>
+          <div id="ppResult"></div>
+        </div>
+
+        <aside class="panel pp-side-panel">
+          <div class="pp-panel-title">你的灯位 <span class="pp-side-hint">一人一灯 · 全盘覆盖</span></div>
+          <div id="ppSlotList" class="pp-slot-list"></div>
+          <div class="pp-side-note" id="ppSideNote">“？”可以使用任意位置的灯泡，点击已放灯位可快速移除。</div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ========== 桌游模式 ========== -->
+    <section id="viewGame" class="hidden">
+      <div class="pp-game-head panel">
+        <div class="game-logo" id="pgLogo">💎</div>
+        <div style="flex:1;min-width:0">
+          <h1 id="pgTitle">璀璨宝石</h1>
+          <p id="pgDesc">经典德式策略桌游</p>
+        </div>
+        <div class="pp-game-actions">
+          <button class="btn btn-ghost btn-sm" id="pgCopyLink">🔗 复制邀请链接</button>
+          <button class="btn btn-primary btn-sm" id="pgOnlineBtn">🌐 开联机房间</button>
+        </div>
+      </div>
+      <details class="game-rules panel" id="pgRulesBox">
+        <summary>📖 完整玩法规则（点开查看）</summary>
+        <div class="rules-body" id="pgRulesBody"></div>
+      </details>
+      <div class="panel game-panel">
+        <div id="pgMount"></div>
+      </div>
+    </section>
+
+    <!-- ========== 联机房间模式（复用 multiplayer.js 房间逻辑） ========== -->
+    <section id="mpLobby" class="mp-lobby hidden">
+      <div class="mp-hero panel"><div class="mp-hero-icon">⚔️</div><h2>和朋友来一局</h2><p>创建房间，把邀请链接发给好友。</p></div>
+      <div class="mp-lobby-grid">
+        <div class="panel mp-card">
+          <div class="panel-title">➕ 创建房间</div>
+          <div class="form-row"><label>选择游戏</label><select id="mpGameSelect">
+            <option value="splendor">💎 璀璨宝石</option><option value="stoneage">🗿 石器时代</option>
+            <option value="carcassonne">🏰 卡卡颂</option><option value="wingspan">🐦 展翅翱翔</option>
+            <option value="lightup">💡 点灯竞速</option>
+          </select></div>
+          <div class="form-row"><label>你的昵称</label><input id="mpCreateName" maxlength="16" placeholder="选填，默认用账号昵称"></div>
+          <div class="form-row" id="mpLightupLevelRow" style="display:none"><label>点灯题目</label><select id="mpLightupLevel"></select></div>
+          <div class="form-foot"><span class="char-count" id="mpCreateHint">创建后把房间码发给好友</span><button class="btn btn-primary" id="mpCreateBtn">创建房间</button></div>
+        </div>
+        <div class="panel mp-card">
+          <div class="panel-title">🚪 加入房间</div>
+          <div class="form-row"><label>房间码</label><input id="mpJoinCode" maxlength="6" placeholder="输入 6 位房间码" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"></div>
+          <div class="form-row"><label>你的昵称</label><input id="mpJoinName" maxlength="16" placeholder="选填，默认用账号昵称"></div>
+          <div class="form-foot"><span class="char-count">输入好友分享的房间码</span><button class="btn btn-primary" id="mpJoinBtn">加入房间</button></div>
+        </div>
+      </div>
+      <div class="mp-tip panel"><span class="mp-tip-icon">💡</span><div><b>联机说明</b><p>同一 WiFi 下或任意网络均可对战，未配置 Realtime 时可用同一浏览器两个标签页测试。</p></div></div>
+    </section>
+
+    <section id="mpRoom" class="mp-room hidden">
+      <div class="mp-room-head panel">
+        <div class="mp-room-info">
+          <div class="mp-room-code-wrap"><span>房间码</span><strong id="mpRoomCode">------</strong><button class="btn btn-ghost btn-sm" id="mpCopyCode">📋 复制</button><button class="btn btn-primary btn-sm" id="mpCopyInvite">🔗 复制链接邀请好友</button></div>
+          <div class="mp-room-meta"><span id="mpRoomGame">游戏</span> · <span id="mpTransport">通道</span></div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="mpLeaveBtn">← 离开房间</button>
+      </div>
+      <div class="mp-players panel">
+        <div class="mp-player-slot" id="mpSlotHost"><div class="mp-player-avatar">👤</div><div class="mp-player-name">房主</div><div class="mp-player-role">等待加入…</div></div>
+        <div class="mp-vs">VS</div>
+        <div class="mp-player-slot" id="mpSlotGuest"><div class="mp-player-avatar">👤</div><div class="mp-player-name">访客</div><div class="mp-player-role">等待加入…</div></div>
+      </div>
+      <div class="mp-status" id="mpStatus">等待好友加入房间…</div>
+      <div class="mp-game-area panel" id="mpGameMount"><div class="empty-state">两位玩家都进入后即可开始对战</div></div>
+    </section>
+  </main>
+
+  <footer class="footer"><div class="footer-bottom">脑力大世界 · 前端 GitHub Pages + 后端 Supabase · © 2026</div></footer>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- 规则弹窗 -->
+  <div id="ppRulesModal" class="modal-mask hidden">
+    <div class="modal pp-modal">
+      <button class="modal-close" id="ppRulesClose">×</button>
+      <h3 id="ppRulesTitle">💡 点灯完整规则</h3>
+      <div class="rules-body" id="ppRulesContent"></div>
+      <div class="form-foot" style="margin-top:16px;justify-content:flex-end"><button class="btn btn-primary" id="ppRulesOk">知道了</button></div>
+    </div>
+  </div>
+
+  <!-- 单项目排行榜弹窗（参考图2） -->
+  <div id="ppRankModal" class="modal-mask hidden">
+    <div class="modal pp-rank-modal">
+      <button class="modal-close" id="ppRankClose">×</button>
+      <h3>排行榜</h3>
+      <div class="ppr-user-row">
+        <span class="avatar avatar-md" id="pprAvatar">?</span>
+        <div><strong id="pprName">未登录</strong><div class="ppr-sub" id="pprSub">游客也能挑战</div></div>
+        <span class="spacer"></span>
+        <a href="login.html" class="btn btn-ghost btn-sm" id="pprLoginBtn">登录 / 注册</a>
+      </div>
+      <div class="ppr-seg" id="pprSizeTabs">
+        <button class="ppr-seg-btn active" data-size="5">5×5</button>
+        <button class="ppr-seg-btn" data-size="6">6×6</button>
+        <button class="ppr-seg-btn" data-size="8">8×8</button>
+        <button class="ppr-seg-btn" data-size="10">10×10</button>
+      </div>
+      <div class="ppr-actions">
+        <button class="btn btn-primary" id="pprStartBtn">开始 5×5 挑战</button>
+        <button class="btn btn-ghost" id="pprUploadBtn">上传成绩</button>
+      </div>
+      <div class="ppr-seg" id="pprStatTabs">
+        <button class="ppr-seg-btn active" data-stat="Best">Best</button>
+        <button class="ppr-seg-btn" data-stat="MO3">MO3</button>
+        <button class="ppr-seg-btn" data-stat="AO5">AO5</button>
+        <button class="ppr-seg-btn" data-stat="AO12">AO12</button>
+      </div>
+      <div class="ppr-sub" style="margin-bottom:8px">最佳单次</div>
+      <div class="ppr-table-wrap"><table class="rank-table"><thead><tr><th>名次</th><th>玩家</th><th>最佳用时</th><th>达成时间</th></tr></thead><tbody id="pprRows"></tbody></table></div>
+    </div>
+  </div>
+
+  <!-- 指定编号弹窗 -->
+  <div id="ppCodeModal" class="modal-mask hidden">
+    <div class="modal pp-modal-sm">
+      <button class="modal-close" id="ppCodeClose">×</button>
+      <h3>指定编号</h3>
+      <p class="ppr-sub">输入 6 位题目码（如 Q8RCQZ）自动生成，或输入 1–319 题库编号。</p>
+      <input id="ppCodeInput" class="answer-input" maxlength="8" placeholder="输入编号或题目码" autocomplete="off">
+      <div class="form-foot" style="margin-top:16px;justify-content:flex-end">
+        <button class="btn btn-ghost" id="ppCodeCancel">取消</button>
+        <button class="btn btn-primary" id="ppCodeOk">开始</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase SDK 必须先于 config.js -->
+  <script src="js/vendor/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/akari.js"></script>
+  <script src="js/akari-gen.js"></script>
+  <script src="js/lightup-bank.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/splendor.js"></script>
+  <script src="js/stoneage.js"></script>
+  <script src="js/carcassonne.js"></script>
+  <script src="js/wingspan.js"></script>
+  <script src="js/mp-lightup.js"></script>
+  <script src="js/multiplayer.js"></script>
+  <script src="js/game-rules.js"></script>
+  <script src="js/play.js"></script>
+</body>
+</html>

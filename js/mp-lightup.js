@@ -28,11 +28,17 @@
     var finished = false;
     var winner = null;           // { id, name, moves, ms }
     var startTime = Date.now();
-    var oppProgress = { bulbs: 0, moves: 0, solved: false };
+    var oppProgress = { bulbs: 0, ms: 0, solved: false };
     var progressTimer = null;
 
+    function fmtTime(ms) {
+      var s = Math.floor(ms / 1000);
+      return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    }
+    function myElapsed() { return winner ? winner.ms : Date.now() - startTime; }
+
     function myProgress() {
-      return { bulbs: bulbs.size, moves: moves, solved: !!winner && winner.id === selfId };
+      return { bulbs: bulbs.size, ms: myElapsed(), solved: !!winner && winner.id === selfId };
     }
 
     function broadcastProgress() {
@@ -58,9 +64,9 @@
       var n = grid.length;
       var lit = computeLit(grid, bulbs);
       var html = '<div class="lu-race-head">' +
-        '<div class="lu-race-me"><span class="lu-race-avatar">😎</span><div><b>' + esc(me.name) + '</b><div class="lu-race-stat">灯泡 ' + bulbs.size + ' · 已照亮 ' + litCount() + '/' + whiteTotal() + ' · ' + moves + ' 步</div></div></div>' +
+        '<div class="lu-race-me"><span class="lu-race-avatar">😎</span><div><b>' + esc(me.name) + '</b><div class="lu-race-stat">灯泡 ' + bulbs.size + ' · 已照亮 ' + litCount() + '/' + whiteTotal() + ' · 用时 ' + fmtTime(myElapsed()) + '</div></div></div>' +
         '<div class="lu-race-vs">VS</div>' +
-        '<div class="lu-race-opp"><span class="lu-race-avatar">👤</span><div><b>' + esc(oppName) + '</b><div class="lu-race-stat">灯泡 ' + oppProgress.bulbs + ' · ' + oppProgress.moves + ' 步' + (oppProgress.solved ? ' · ✅已解开' : '') + '</div></div></div>' +
+        '<div class="lu-race-opp"><span class="lu-race-avatar">👤</span><div><b>' + esc(oppName) + '</b><div class="lu-race-stat">灯泡 ' + oppProgress.bulbs + ' · 用时 ' + fmtTime(oppProgress.ms || 0) + (oppProgress.solved ? ' · ✅已解开' : '') + '</div></div></div>' +
         '</div>';
 
       html += '<div class="lu-board lu-race-board" style="grid-template-columns:repeat(' + n + ', 1fr)">';
@@ -86,10 +92,10 @@
       if (finished) {
         html += '<div class="lu-race-result ' + (winner && winner.id === selfId ? 'win' : 'lose') + '">' +
           (winner ? (winner.id === selfId ? '🏆 你赢了！' : '😢 ' + esc(winner.name) + ' 先解开') : '对局结束') +
-          (winner ? ' · ' + winner.moves + ' 步 · ' + Math.round(winner.ms / 1000) + ' 秒' : '') + '</div>';
+          (winner ? ' · 用时 ' + fmtTime(winner.ms) : '') + '</div>';
       } else {
         html += '<div class="lu-toolbar">' +
-          '<span class="idea-count">步数：<strong>' + moves + '</strong></span>' +
+          '<span class="idea-count">用时：<strong>' + fmtTime(myElapsed()) + '</strong></span>' +
           '<button class="btn btn-ghost btn-sm" id="mpLuReset">↺ 重置</button>' +
           '<button class="btn btn-primary btn-sm" id="mpLuCheck">✓ 提交答案</button>' +
           '</div>' +
@@ -144,6 +150,7 @@
       finished = true;
       winner = w;
       if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (typeof tickTimer !== 'undefined' && tickTimer) { clearInterval(tickTimer); tickTimer = null; }
       draw();
       onEnd({
         win: winner && winner.id === selfId,
@@ -160,7 +167,7 @@
         if (env.t === 'lu_progress') {
           oppProgress = {
             bulbs: (env.data && env.data.bulbs) || 0,
-            moves: (env.data && env.data.moves) || 0,
+            ms: (env.data && (env.data.ms || env.data.moves)) || 0,
             solved: !!(env.data && env.data.solved),
           };
           draw();
@@ -175,12 +182,18 @@
       });
     }
 
-    // 定期同步进度（防止偶尔丢包）
+    // 定期同步进度 + 每秒刷新计时显示
     progressTimer = setInterval(function () { if (!finished) broadcastProgress(); }, 2500);
+    var tickTimer = setInterval(function () {
+      if (!finished && mount && mount.querySelector('.lu-race-me')) draw();
+    }, 1000);
 
     return {
       start: function () { startTime = Date.now(); draw(); },
-      destroy: function () { if (progressTimer) clearInterval(progressTimer); },
+      destroy: function () {
+        if (progressTimer) clearInterval(progressTimer);
+        if (tickTimer) clearInterval(tickTimer);
+      },
     };
   }
 

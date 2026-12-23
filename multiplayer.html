@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>联机对战 · 脑力大世界</title>
+  <link rel="icon" href="assets/sft-logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="navbar">
     <div class="nav-inner">
-      <a href="index.html" class="brand"><span class="brand-icon">✦</span><span>脑力大世界</span></a>
+      <a href="index.html" class="brand"><img src="assets/sft-logo.svg" alt="SFT" class="brand-logo"><span>脑力大世界</span></a>
       <nav class="nav-links">
         <a href="index.html" class="nav-link">首页</a>
         <a href="puzzles.html" class="nav-link">解谜</a>
@@ -85,7 +86,7 @@
     <section id="mpRoom" class="mp-room hidden">
       <div class="mp-room-head panel">
         <div class="mp-room-info">
-          <div class="mp-room-code-wrap"><span>房间码</span><strong id="mpRoomCode">------</strong><button class="btn btn-ghost btn-sm" id="mpCopyCode">📋 复制</button></div>
+          <div class="mp-room-code-wrap"><span>房间码</span><strong id="mpRoomCode">------</strong><button class="btn btn-ghost btn-sm" id="mpCopyCode">📋 复制</button><button class="btn btn-primary btn-sm" id="mpCopyInvite">🔗 复制链接邀请好友</button></div>
           <div class="mp-room-meta"><span id="mpRoomGame">游戏</span> · <span id="mpTransport">通道</span></div>
         </div>
         <button class="btn btn-ghost btn-sm" id="mpLeaveBtn">← 离开房间</button>
