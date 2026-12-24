@@ -135,12 +135,21 @@
     } : null;
     const isHost = !net || net.mySide === 'host';
     const isGuest = !!(net && net.mySide === 'guest');
+    // 本地多人同屏：2~4 位真人轮流，无 AI
+    const local = opts.local && opts.local.count >= 2 ? {
+      count: Math.min(4, opts.local.count),
+      names: (opts.local.names || []).slice(0, 4),
+    } : null;
+    if (local) while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
+    let handoverBusy = false;
     // 统一使用房主坐标系：players[0]=房主/单人玩家(绿)，players[1]=访客/AI(蓝)
     const myIdx = isGuest ? 1 : 0;
     const oppIdx = 1 - myIdx;
 
     let state = null;
     let mount = null;
+    let mountWrap = null;
+    let actionBar = null;
     let ended = false;
     let timers = [];
 
@@ -150,17 +159,26 @@
     function netEmit() { if (net && isHost && state) net.onState(exportState()); }
     function exportState() { return JSON.parse(JSON.stringify(state)); }
     function importState(raw) { return JSON.parse(JSON.stringify(raw)); }
-    function myTurnLocal() { return !!state && !ended && state.phase !== 'ended' && state.turn === myIdx; }
+    function myTurnLocal() {
+      return !!state && !ended && !handoverBusy && state.phase !== 'ended' &&
+        (local ? true : state.turn === myIdx);
+    }
     function tileKeysArr() { return Object.keys(state.board); }
     function tileAt(x, y) { return state.board[key(x, y)] || null; }
-    function meepleColor(owner) { return owner === 0 ? '#2f9e44' : '#1971c2'; }
+    function meepleColor(owner) {
+      return local ? GameUI.COLORS[owner % GameUI.COLORS.length] : (owner === 0 ? '#2f9e44' : '#1971c2');
+    }
 
     function newState() {
       const built = buildDeck();
-      const players = [
-        { name: isHost ? (net ? net.hostName : pname) : (net ? net.guestName : '电脑部落'), isAI: !net && !isGuest, score: 0, meeple: 7 },
-        { name: isHost ? (net ? net.guestName : '电脑部落') : (net ? net.hostName : pname), isAI: !net && !isGuest, score: 0, meeple: 7 },
-      ];
+      const count = local ? local.count : 2;
+      const players = [];
+      for (let i = 0; i < count; i++) {
+        const nm = local ? local.names[i] : (i === myIdx
+          ? (isHost ? (net ? net.hostName : pname) : (net ? net.hostName : pname))
+          : (isHost ? (net ? net.guestName : '电脑部落') : (net ? net.guestName : '电脑部落')));
+        players.push({ name: nm, isAI: !local && !net && !isGuest, score: 0, meeple: 7 });
+      }
       return {
         board: {},
         placed: 0,
@@ -543,7 +561,7 @@
       if (!drawTile()) return;
       render();
       netEmit();
-      if (!net && state.turn === 1) later(aiTurn, 420);
+      if (!net && !local && state.turn === 1) later(aiTurn, 420);
     }
 
     function placeTile(x, y, rot) {
@@ -592,7 +610,20 @@
       evs.forEach(e => {
         log(state.players[e.owner].name + '完成' + TYPE_NAME[e.type] + ' +' + e.pts + ' 分');
       });
-      state.turn = state.turn === 0 ? 1 : 0;
+      const count = local ? local.count : 2;
+      const next = (state.turn + 1) % count;
+      state.turn = next;
+      if (local) {
+        // 本地多人交接遮罩，防止上一位的棋盘被偷看
+        handoverBusy = true;
+        render();
+        GameUI.handover(local.names[next], GameUI.COLORS[next], '请把设备交给下一位玩家').then(() => {
+          handoverBusy = false;
+          if (ended) return;
+          beginTurn();
+        });
+        return;
+      }
       beginTurn(); // 抽下一张牌（牌堆空则在 drawTile 内触发 endGame）
     }
 
@@ -694,10 +725,23 @@
         state.board[k].meeples = [];
       });
 
-      log('终局：' + state.players[0].name + ' ' + state.players[0].score + ' 分 : ' +
-        state.players[1].name + ' ' + state.players[1].score + ' 分');
+      log('终局：' + state.players.map(p => p.name + ' ' + p.score + ' 分').join(' : '));
       render();
       netEmit();
+      if (local) {
+        const ranked = state.players.slice().sort((a, b) => b.score - a.score);
+        later(function () {
+          onEnd({
+            win: ranked[0] === state.players[0],
+            playerScore: ranked[0].score,
+            aiScore: ranked[1] ? ranked[1].score : 0,
+            playerName: ranked[0].name,
+            tiles: state.placed,
+            local: true,
+          });
+        }, 400);
+        return;
+      }
       later(function () {
         onEnd({
           win: state.players[myIdx].score >= state.players[oppIdx].score,
@@ -792,7 +836,8 @@
         mount.innerHTML = '<div class="net-wait">⏳ 等待房主开始对局…</div>';
         return;
       }
-      const me = state.players[myIdx], opp = state.players[oppIdx];
+      const me = local ? state.players[state.turn] : state.players[myIdx];
+      const opp = local ? state.players[(state.turn + 1) % state.players.length] : state.players[oppIdx];
       const keys = Object.keys(state.board);
       let minX = 0, maxX = 0, minY = 0, maxY = 0;
       keys.forEach(k => {
@@ -844,7 +889,7 @@
           '<div class="ca-hand-rot">旋转：<button class="btn btn-ghost btn-sm" data-act="rot">↻ 转 90°</button>' +
           '<span class="ca-hand-tip">当前朝向可放 ' + curCount + ' 处</span></div>' +
           '<div class="ca-hand-tip">' + (curCount ? '点击棋盘绿色虚线格放置。' : '当前朝向无合法位置，点「转 90°」换个方向。') +
-          (myIdx === 0 ? '绿色' : '蓝色') + '米宝属于你。</div></div></div>';
+          (local ? '当前由 <b>' + esc(me.name) + '</b> 行动' : (myIdx === 0 ? '绿色' : '蓝色') + '米宝属于你') + '</div></div></div>';
       } else if (state.phase === 'meeple' && myTurnLocal()) {
         const opts = state._meepleOpts || [];
         handHtml = '<div class="ca-hand ca-meeple-phase"><div class="ca-hand-info">' +
@@ -855,27 +900,81 @@
           '<button class="btn btn-primary btn-sm" data-act="skip" data-confirm="确定本回合不派米宝吗？">跳过</button>' +
           '</div></div>';
       } else if (state.ended || ended) {
+        const ranked = state.players.slice().sort((a, b) => b.score - a.score);
         handHtml = '<div class="ca-hand"><div class="ca-hand-info"><div class="ca-hand-name">🏁 对局结束 · ' +
-          esc(me.name) + ' ' + me.score + ' : ' + opp.score + ' ' + esc(opp.name) + '</div></div></div>';
+          (local ? '🏆 ' + esc(ranked[0].name) + ' 获胜（' + ranked.map(p => esc(p.name) + ' ' + p.score + ' 分').join(' / ') + '）'
+            : esc(me.name) + ' ' + me.score + ' : ' + opp.score + ' ' + esc(opp.name)) + '</div></div></div>';
       } else {
-        handHtml = '<div class="ca-hand"><div class="ca-hand-info"><div class="ca-hand-name">⏳ 等待 ' + esc(opp.name) + ' 行动…</div></div></div>';
+        handHtml = '<div class="ca-hand"><div class="ca-hand-info"><div class="ca-hand-name">' +
+          (local && handoverBusy ? '🔄 正在交接设备，请下一位玩家接手…' : '⏳ 等待 ' + esc(opp.name) + ' 行动…') +
+          '</div></div></div>';
       }
 
+      // 本地多人玩家条
+      const localPlayersHtml = local
+        ? '<div class="gu-players">' + state.players.map((p, i) =>
+            '<div class="gu-player-chip ' + (i === state.turn ? 'cur' : '') + '" style="--gu-c:' + GameUI.COLORS[i] + '">' +
+              '<span class="gu-dot"></span>' + esc(p.name) +
+              '<small>' + p.score + ' 分 · 米宝 ' + p.meeple + '</small>' +
+            '</div>').join('') + '</div>'
+        : '';
+
       const myTurn = myTurnLocal();
-      mount.innerHTML =
-        '<div class="ca-game">' +
-          '<div class="ca-scorebar">' +
+      const scorebarHtml = local
+        ? localPlayersHtml
+        : '<div class="ca-scorebar">' +
             '<div class="ca-score-side"><span>🟢 ' + esc(state.players[0].name) + '</span><b>' + state.players[0].score + '</b><small>米宝 ' + state.players[0].meeple + '</small></div>' +
             '<div class="ca-score-mid">VS</div>' +
             '<div class="ca-score-side"><span>🔵 ' + esc(state.players[1].name) + '</span><b>' + state.players[1].score + '</b><small>米宝 ' + state.players[1].meeple + '</small></div>' +
-          '</div>' +
-          '<div class="ca-status">' + (state.ended ? '对局结束' : (myTurn ? '你的回合 · ' + (state.phase === 'place' ? '放置地块' : '派出米宝') : '等待 ' + esc(opp.name) + ' 行动…')) +
+          '</div>';
+      const content = mount.querySelector('.ca-root-content') || (() => {
+        mount.innerHTML = '<div class="ca-root-content"></div>';
+        return mount.querySelector('.ca-root-content');
+      })();
+      content.innerHTML =
+        '<div class="ca-game">' +
+          scorebarHtml +
+          '<div class="ca-status">' + (state.ended ? '对局结束' : (myTurn
+            ? ((local ? esc(me.name) + ' 的回合' : '你的回合') + ' · ' + (state.phase === 'place' ? '放置地块' : '派出米宝'))
+            : '等待 ' + esc(opp.name) + ' 行动…')) +
             ' · 剩余地块 ' + state.deck.length + '</div>' +
           '<div class="ca-board-wrap"><div class="ca-board" style="width:' + bw + 'px;height:' + bh + 'px">' + boardHtml + spotsHtml + '</div></div>' +
           handHtml +
           '<div class="ca-log">' + state.log.slice(0, 4).map(l => '<div>' + esc(l) + '</div>').join('') + '</div>' +
         '</div>';
       bindEvents();
+      updateActionBar();
+    }
+
+    /** 底部行动条：旋转 / 派米宝（多重选择弹窗） / 跳过 */
+    function updateActionBar() {
+      if (!actionBar) return;
+      const can = myTurnLocal();
+      const ph = state ? state.phase : '';
+      const items = [];
+      if (ph === 'place') {
+        items.push({ key: 'rot', icon: '↻', label: '旋转 90°', disabled: !can });
+      } else if (ph === 'meeple') {
+        const opts = (state && state._meepleOpts) || [];
+        items.push({ key: 'choose-meeple', icon: '🗿', label: '派出米宝', disabled: !can || !opts.length });
+        items.push({ key: 'skip', icon: '⏭️', label: '跳过', disabled: !can });
+      }
+      actionBar.update(items);
+    }
+    function onBarPick(key) {
+      if (!myTurnLocal()) return;
+      if (key === 'rot') { act('rot'); return; }
+      if (key === 'skip') { act('skip'); return; }
+      if (key === 'choose-meeple') {
+        const opts = state._meepleOpts || [];
+        if (!opts.length) return;
+        if (opts.length === 1) { act('meeple', { fid: opts[0].id }); return; }
+        GameUI.choose({
+          title: '🗿 选择米宝放置的地形',
+          desc: '可占领 ' + opts.length + ' 处特征，选择一处派出米宝',
+          options: opts.map(o => ({ key: o.id, label: ROLE_NAME[o.type] || o.type, sub: '占领后完成该特征即可得分' })),
+        }).then(fid => { if (fid) act('meeple', { fid: fid }); });
+      }
     }
 
     /** 统一动作入口：单机/房主直接执行并广播，访客转换为联机指令 */
@@ -897,17 +996,18 @@
     }
 
     function bindEvents() {
-      mount.querySelectorAll('[data-spot]').forEach(el => {
+      const content = mount.querySelector('.ca-root-content') || mount;
+      content.querySelectorAll('[data-spot]').forEach(el => {
         el.onclick = function () {
           const p = el.getAttribute('data-spot').split(',').map(Number);
           act('place', { x: p[0], y: p[1], rot: p[2] });
         };
       });
-      const rot = mount.querySelector('[data-act="rot"]');
+      const rot = content.querySelector('[data-act="rot"]');
       if (rot) rot.onclick = function () { act('rot'); };
-      const skip = mount.querySelector('[data-act="skip"]');
+      const skip = content.querySelector('[data-act="skip"]');
       if (skip) skip.onclick = function () { act('skip'); };
-      mount.querySelectorAll('[data-meeple]').forEach(el => {
+      content.querySelectorAll('[data-meeple]').forEach(el => {
         el.onclick = function () { act('meeple', { fid: el.getAttribute('data-meeple') }); };
       });
     }
@@ -941,7 +1041,15 @@
     function start(el) {
       clearTimers();
       ended = false;
-      mount = el || mount;
+      handoverBusy = false;
+      mountWrap = el || mount;
+      if (mountWrap) {
+        mountWrap.innerHTML = '';
+        const content = document.createElement('div');
+        mountWrap.appendChild(content);
+        mount = content;
+        if (typeof GameUI !== 'undefined') actionBar = GameUI.actionBar(mountWrap, onBarPick);
+      } else { mount = null; actionBar = null; }
       if (isGuest) {
         // 访客牌堆由房主生成，等待房主广播权威状态
         state = null;
@@ -957,9 +1065,10 @@
       state.placed = 1;
       log('起始牌已放置，' + state.players[0].name + ' 先手');
       beginTurn();
+      if (local) GameUI.handover(local.names[0], GameUI.COLORS[0], '第一位玩家请接手').then(() => render());
     }
 
-    function destroy() { clearTimers(); if (mount) mount.innerHTML = ''; }
+    function destroy() { clearTimers(); if (actionBar) { actionBar.destroy(); actionBar = null; } if (mountWrap) mountWrap.innerHTML = ''; }
 
     return {
       start: start, destroy: destroy,

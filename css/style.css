@@ -1050,3 +1050,77 @@ a { color: inherit; text-decoration: none; }
 .game-launch-info strong { font-size: 15px; }
 .game-launch-info span { font-size: 12px; color: var(--text-muted); }
 .game-launch-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ============ 通用桌游交互组件（行动条 / 多重选择 / 交接遮罩） ============ */
+.gu-actionbar {
+  position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+  gap: 8px; flex-wrap: wrap; padding: 12px 10px; margin: 14px -4px 2px;
+  background: linear-gradient(180deg, rgba(255,255,255,0), rgba(255,255,255,.96) 24%);
+  border-top: 1px dashed var(--border);
+}
+.gu-act-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px;
+  border: 1.5px solid var(--border); border-radius: 999px; background: var(--card);
+  color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15,23,42,.06); transition: all .15s;
+}
+.gu-act-btn:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--primary); color: var(--primary); }
+.gu-act-btn.active { background: var(--gradient); color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(14,165,233,.3); }
+.gu-act-btn:disabled { opacity: .42; cursor: not-allowed; }
+.gu-act-ico { font-size: 15px; }
+
+.gu-choose-box, .gu-local-box {
+  background: var(--card); border-radius: 20px; padding: 24px 26px; width: min(460px, 100%);
+  box-shadow: var(--shadow-lg); border: 1px solid var(--border); max-height: 88vh; overflow: auto;
+}
+.gu-choose-box h3, .gu-local-box h3 { font-size: 19px; font-weight: 800; margin-bottom: 6px; }
+.gu-choose-desc { font-size: 12.5px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.6; }
+.gu-choose-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.gu-choose-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 11px 14px; border: 1.5px solid var(--border); border-radius: 12px;
+  background: var(--bg); cursor: pointer; transition: all .15s;
+}
+.gu-choose-item:hover { border-color: var(--primary); background: var(--primary-light); transform: translateX(3px); }
+.gu-choose-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.gu-choose-txt b { font-size: 14px; }
+.gu-choose-txt small { font-size: 11.5px; color: var(--text-muted); }
+.gu-choose-arrow { font-size: 22px; color: var(--primary); font-weight: 800; }
+.gu-choose-html { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+
+.gu-local-count { display: flex; gap: 8px; margin-bottom: 16px; }
+.gu-local-cnt {
+  flex: 1; padding: 10px; border: 1.5px solid var(--border); border-radius: 10px;
+  background: var(--bg); font-weight: 700; font-size: 14px; cursor: pointer; transition: all .15s;
+}
+.gu-local-cnt.active { background: var(--gradient); color: #fff; border-color: transparent; }
+.gu-local-names { display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }
+.gu-local-name-row { display: flex; align-items: center; gap: 10px; }
+.gu-local-name-row .gu-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+.gu-local-name-row input {
+  flex: 1; padding: 8px 11px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600;
+}
+.gu-local-btns { display: flex; gap: 10px; justify-content: flex-end; }
+
+.gu-handover-box {
+  background: var(--card); border-radius: 24px; padding: 38px 34px; width: min(430px, 100%);
+  text-align: center; box-shadow: var(--shadow-lg); border: 2px solid var(--gu-p, var(--primary));
+}
+.gu-handover-logo { font-size: 54px; margin-bottom: 10px; }
+.gu-handover-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 1px; padding: 4px 12px; border-radius: 999px; background: var(--bg); color: var(--text-muted); margin-bottom: 12px; }
+.gu-handover-box h2 { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
+.gu-handover-box h2 span { color: var(--gu-p, var(--primary)); }
+.gu-handover-box p { font-size: 13px; color: var(--text-muted); line-height: 1.6; margin-bottom: 22px; }
+.gu-handover-go { width: 100%; padding: 13px; font-size: 15px; }
+
+/* 本地多人玩家条 */
+.gu-players { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
+.gu-player-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  border: 1.5px solid var(--border); border-radius: 999px; background: var(--bg);
+  font-size: 12px; font-weight: 700;
+}
+.gu-player-chip.cur { border-color: var(--gu-c, var(--primary)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gu-c, var(--primary)) 22%, transparent); background: var(--card); }
+.gu-player-chip .gu-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gu-c, var(--primary)); }
+.gu-player-chip small { color: var(--text-muted); font-weight: 600; }

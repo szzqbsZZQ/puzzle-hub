@@ -23,6 +23,7 @@ const PP = {
   rankStat: 'Best',
   game: 'splendor',
   teamId: '',
+  local: null,       // 本地多人配置 { count, names }
 };
 
 const GAME_META = {
@@ -410,23 +411,40 @@ function shareLink() {
 
 /* ---------- 桌游模式 ---------- */
 let mountedGame = null;
+function updateGameUrl() {
+  if (PP.mode !== 'game') return;
+  const p = new URLSearchParams();
+  p.set('mode', 'game'); p.set('game', PP.game);
+  if (PP.teamId) p.set('team', PP.teamId);
+  if (PP.local) p.set('local', String(PP.local.count));
+  try { history.replaceState(null, '', 'play.html?' + p.toString()); } catch (e) {}
+}
+function restartGame() {
+  if (mountedGame && typeof mountedGame.destroy === 'function') mountedGame.destroy();
+  mountedGame = null;
+  mountGame();
+}
 function mountGame() {
   const meta = GAME_META[PP.game] || GAME_META.splendor;
   $('pgLogo').textContent = meta.logo;
   $('pgTitle').textContent = meta.title;
-  $('pgDesc').textContent = meta.desc;
+  $('pgDesc').textContent = meta.desc + (PP.local ? ' · 👥 ' + PP.local.count + ' 人本地同屏' : '');
   $('pgRulesBody').innerHTML = GAME_RULES_HTML[PP.game] || '';
+  $('pgLocalBtn').textContent = PP.local ? '👥 本地 ' + PP.local.count + ' 人（重设）' : '👥 本地多人';
+  $('pgAiBtn').classList.toggle('hidden', !PP.local);
   document.title = meta.title + ' · 脑力大世界';
   const name = (currentProfile && currentProfile.username) || (currentUser ? userName(currentUser) : '你');
   const onEnd = (r) => onStandaloneGameEnd(r, meta.name);
+  const opts = { playerName: name, onEnd, local: PP.local };
   const mount = $('pgMount');
-  if (PP.game === 'stoneage') mountedGame = StoneAge.createGame({ playerName: name, onEnd });
-  else if (PP.game === 'carcassonne') mountedGame = Carcassonne.createGame({ playerName: name, onEnd });
-  else if (PP.game === 'wingspan') mountedGame = Wingspan.createGame({ playerName: name, onEnd });
-  else mountedGame = Splendor.createGame({ targetScore: 15, playerName: name, onEnd });
+  if (PP.game === 'stoneage') mountedGame = StoneAge.createGame(opts);
+  else if (PP.game === 'carcassonne') mountedGame = Carcassonne.createGame(opts);
+  else if (PP.game === 'wingspan') mountedGame = Wingspan.createGame(opts);
+  else mountedGame = Splendor.createGame(Object.assign({ targetScore: 15 }, opts));
   mountedGame.start(mount);
 }
 async function onStandaloneGameEnd(result, gameName) {
+  if (result && result.local) return; // 本地多人同屏不记入个人团队积分
   if (currentUser && PP.teamId) {
     const earned = result.win ? 30 : 10;
     const notes = `${gameName} · ${result.win ? '胜利' : '参与'} · 你 ${result.playerScore}:${result.aiScore} 电脑`;
@@ -449,6 +467,10 @@ async function onStandaloneGameEnd(result, gameName) {
   PP.game = params.get('game') || 'splendor';
   PP.teamId = params.get('team') || '';
   PP.size = Math.max(5, Math.min(10, parseInt(params.get('size'), 10) || 6));
+  const localParam = parseInt(params.get('local'), 10);
+  if (localParam >= 2 && localParam <= 4) {
+    PP.local = { count: localParam, names: Array.from({ length: localParam }, (_, i) => '玩家 ' + (i + 1)) };
+  }
 
   // 绑定通用按钮
   $('ppShareBtn').onclick = shareLink;
@@ -470,6 +492,21 @@ async function onStandaloneGameEnd(result, gameName) {
     $('pgCopyLink').onclick = shareLink;
     $('pgOnlineBtn').onclick = () => {
       location.href = 'multiplayer.html?game=' + encodeURIComponent(PP.game) + (PP.teamId ? '&team=' + encodeURIComponent(PP.teamId) : '');
+    };
+    $('pgLocalBtn').onclick = async () => {
+      const meta = GAME_META[PP.game] || GAME_META.splendor;
+      const cfg = await GameUI.setupLocal(meta.title);
+      if (!cfg) return;
+      PP.local = cfg;
+      updateGameUrl();
+      restartGame();
+      showToast(cfg.count + ' 人本地同屏已就绪，请把设备交给 ' + cfg.names[0] + ' 👥');
+    };
+    $('pgAiBtn').onclick = () => {
+      PP.local = null;
+      updateGameUrl();
+      restartGame();
+      showToast('已切回人机对战');
     };
     mountGame();
     return;

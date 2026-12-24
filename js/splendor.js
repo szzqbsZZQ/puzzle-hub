@@ -226,11 +226,36 @@
       onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
     } : null;
 
+    // 本地多人同屏模式：2~4 位真人轮流坐「当前行动者」席位
+    const local = opts.local && opts.local.count >= 2 ? {
+      count: Math.min(4, opts.local.count),
+      names: (opts.local.names || []).slice(0, 4),
+      seat: 0,
+      seats: [],
+    } : null;
+    if (local) {
+      while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
+    }
+
     let state = null;
     let root = null;
+    let mountEl = null;
+    let actionBar = null;
     let ended = false;
     let timers = [];
     const oppLabel = net ? net.oppName : '电脑';
+    function curName() { return local ? local.names[local.seat] : playerName; }
+    function oppText() { return local ? (local.count > 2 ? '其他玩家' : local.names[(local.seat + 1) % local.count]) : oppLabel; }
+    function blankSeat() { return { gems: emptyGems(), cards: [], reserved: [], nobles: [], score: 0 }; }
+    function syncLocalSeat() {
+      if (!local) return;
+      state.player.score = scoreOf('player');
+      local.seats[local.seat] = JSON.parse(JSON.stringify(state.player));
+    }
+    function loadLocalSeat(i) {
+      state.player = JSON.parse(JSON.stringify(local.seats[i] || blankSeat()));
+      state.ai = blankSeat();
+    }
     function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
     function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
@@ -326,32 +351,33 @@
              state[side].nobles.reduce((s, n) => s + (n.points || 0), 0);
     }
     function addLog(text) {
-      // 联机模式：把“你/电脑”换成真实昵称，日志与视角无关
+      // 联机/本地多人：把“你/电脑”换成真实昵称，日志与视角无关
       if (net) {
         text = String(text).replace(/你/g, playerName).replace(/电脑/g, net.oppName);
+      } else if (local) {
+        text = String(text).replace(/你/g, curName());
       }
       state.log.unshift(text);
       if (state.log.length > 8) state.log.pop();
     }
 
-    /* ---------- 贵族卡：满足条件自动获得 ---------- */
-    function checkNobles(side) {
+    /* ---------- 贵族卡：满足条件自动获得 / 多重选择 ---------- */
+    function eligibleNobles(side, extraCard) {
       const owned = state[side];
       const colorCount = {}; COLOR_KEYS.forEach(k => colorCount[k] = 0);
       owned.cards.forEach(c => { if (c.discount) colorCount[c.discount] += 1; });
-      const got = [];
+      if (extraCard && extraCard.discount) colorCount[extraCard.discount] += 1;
+      return state.nobles.filter(n => Object.keys(n.require).every(k => colorCount[k] >= n.require[k]));
+    }
+    function checkNobles(side, extraCard, chosenId) {
+      const elig = eligibleNobles(side, extraCard);
+      if (!elig.length) return [];
       // 原版：每回合最多获得 1 位贵族（同时满足多位时任选其一）
-      for (let i = 0; i < state.nobles.length; i++) {
-        const n = state.nobles[i];
-        const ok = Object.keys(n.require).every(k => colorCount[k] >= n.require[k]);
-        if (ok) {
-          owned.nobles.push(n);
-          state.nobles.splice(i, 1);
-          got.push(n);
-          break;
-        }
-      }
-      return got;
+      const n = (chosenId && elig.find(x => x.id === chosenId)) || elig[0];
+      const i = state.nobles.indexOf(n);
+      if (i >= 0) state.nobles.splice(i, 1);
+      state[side].nobles.push(n);
+      return [n];
     }
 
     /* ---------- 核心动作 ---------- */
@@ -361,7 +387,7 @@
         state.bank[k] -= take; state[side].gems[k] += take;
       });
     }
-    function buyCard(side, card, fromReserved) {
+    function buyCard(side, card, fromReserved, chosenNobleId) {
       if (!payForCard(side, card)) return false;
       if (fromReserved) {
         const idx = state[side].reserved.findIndex(r => r.id === card.id);
@@ -372,7 +398,7 @@
         if (idx >= 0) { state.market[tier].splice(idx, 1); fillMarket(tier); }
       }
       state[side].cards.push(card);
-      const got = checkNobles(side);
+      const got = checkNobles(side, card, chosenNobleId);
       state[side].score = scoreOf(side);
       got.forEach(n => addLog((side === 'player' ? '你' : '电脑') + '获得贵族卡 +' + n.points + ' 分'));
       return true;
@@ -464,6 +490,26 @@
       state.ai.score = scoreOf('ai');
       if (state.player.score >= targetScore) state.pendingWin = true;
       state.pending = null;
+      if (local) {
+        syncLocalSeat();
+        // 本地多人：任一玩家达目标分或牌堆空 → 结算
+        const reached = local.seats.some(s => s.score >= targetScore);
+        if (reached || noCardsLeft()) { finishLocal(); return; }
+        // 交接给下一位真人
+        const nextSeat = (local.seat + 1) % local.count;
+        state.turn = 'player';
+        state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+        state.message = local.names[nextSeat] + ' 的回合';
+        render();
+        GameUI.handover(local.names[nextSeat], GameUI.COLORS[nextSeat], '下一位玩家请接手，其余人暂时回避屏幕').then(() => {
+          if (ended) return;
+          local.seat = nextSeat;
+          loadLocalSeat(nextSeat);
+          state.message = curName() + ' 的回合：取宝石 / 购买发展卡 / 预定发展卡';
+          render();
+        });
+        return;
+      }
       if (net) {
         // 联机：把回合交给对手，广播状态，不运行 AI。
         const wasFinal = !!state._netFinal; // 对手上一步已达目标分
@@ -521,6 +567,25 @@
       later(function () {
         onEnd({ win: win, playerScore: p, aiScore: a, playerName: playerName, moves: state.moves, targetScore: targetScore });
       }, 300);
+    }
+
+    /** 本地多人：按所有座位分数决出胜者 */
+    function finishLocal() {
+      if (ended) return;
+      ended = true;
+      syncLocalSeat();
+      const ranked = local.seats.map((s, i) => ({ i: i, score: scoreOfSeat(s), name: local.names[i] }))
+        .sort((a, b) => b.score - a.score);
+      const win = ranked[0].i === local.seat;
+      state.message = '🏆 ' + ranked[0].name + ' 获胜！';
+      render();
+      later(function () {
+        onEnd({ win: win, playerScore: ranked[0].score, aiScore: ranked[1] ? ranked[1].score : 0,
+          playerName: ranked[0].name, moves: state.moves, targetScore: targetScore, local: true });
+      }, 300);
+    }
+    function scoreOfSeat(s) {
+      return s.cards.reduce((a, c) => a + (c.points || 0), 0) + s.nobles.reduce((a, n) => a + (n.points || 0), 0);
     }
 
     /** 联机：接收对手广播的状态，镜像后渲染；若含结算标记则触发 onEnd */
@@ -600,6 +665,8 @@
 
     function render() {
       if (!root || !state) return;
+      let contentEl = root.querySelector('.sg-root-content');
+      if (!contentEl) { root.innerHTML = '<div class="sg-root-content"></div>'; contentEl = root.querySelector('.sg-root-content'); }
       const bank = state.bank, player = state.player, ai = state.ai;
 
       const bankGems = GEM_KEYS.map(k => {
@@ -663,6 +730,15 @@
         actionHtml = '<span class="sg-tip">' + (net ? '等待 ' + oppLabel + ' 行动…' : '电脑思考中…') + '</span>';
       }
 
+      // 本地多人玩家条
+      const localPlayersHtml = local
+        ? '<div class="gu-players">' + local.names.map((nm, i) =>
+            '<div class="gu-player-chip ' + (i === local.seat ? 'cur' : '') + '" style="--gu-c:' + GameUI.COLORS[i] + '">' +
+              '<span class="gu-dot"></span>' + esc(nm) +
+              '<small>' + (i === local.seat ? scoreOf('player') : scoreOfSeat(local.seats[i] || blankSeat())) + ' 分</small>' +
+            '</div>').join('') + '</div>'
+        : '';
+
       let confirmHtml = '';
       if (state.pending) {
         const p = state.pending;
@@ -688,13 +764,14 @@
 
       const logHtml = state.log.slice(0, 4).map(l => '<div class="sg-log-line">' + esc(l) + '</div>').join('');
 
-      root.innerHTML =
+      contentEl.innerHTML =
         '<div class="sg-game">' +
+          localPlayersHtml +
           '<div class="sg-scorebar">' +
-            '<div class="sg-score-side"><span class="sg-who">' + (net ? '👤 ' : '🤖 ') + esc(oppLabel) + '</span><span class="sg-score-num">' + ai.score + '</span>' +
-              '<span class="sg-noble-mini">' + (ai.nobles.length ? '👑×' + ai.nobles.length : '') + ' · 卡×' + ai.cards.length + '</span></div>' +
+            '<div class="sg-score-side"><span class="sg-who">' + (local ? '⏭️ 下一位 ' : (net ? '👤 ' : '🤖 ')) + esc(local ? local.names[(local.seat + 1) % local.count] : oppLabel) + '</span><span class="sg-score-num">' + (local ? scoreOfSeat(local.seats[(local.seat + 1) % local.count] || blankSeat()) : ai.score) + '</span>' +
+              '<span class="sg-noble-mini">' + (local ? '' : (ai.nobles.length ? '👑×' + ai.nobles.length : '') + ' · 卡×' + ai.cards.length) + '</span></div>' +
             '<div class="sg-score-mid"><div class="sg-target">先到 ' + targetScore + ' 分获胜</div><div class="sg-vs">VS</div></div>' +
-            '<div class="sg-score-side sg-score-me"><span class="sg-who">😎 ' + esc(playerName) + '</span><span class="sg-score-num">' + player.score + '</span>' +
+            '<div class="sg-score-side sg-score-me"><span class="sg-who">' + (local ? '🎴 ' : '😎 ') + esc(curName()) + '</span><span class="sg-score-num">' + player.score + '</span>' +
               '<span class="sg-noble-mini">' + (player.nobles.length ? '👑×' + player.nobles.length : '') + ' · 卡×' + player.cards.length + '</span></div>' +
           '</div>' +
 
@@ -730,12 +807,19 @@
               '<div class="sg-reserved">' + reservedHtml + '</div>' +
             '</div>' +
             '<div class="sg-panel sg-panel-ai">' +
-              '<div class="sg-panel-title">' + esc(oppLabel) + '状态（宝石 ' + gemTotal(ai.gems) + '/10）</div>' +
-              '<div class="sg-gems">' + gemRow(ai.gems, false) + '</div>' +
-              '<div class="sg-panel-title">' + esc(oppLabel) + '发展卡 (' + ai.cards.length + ') · 折扣</div>' +
-              '<div class="sg-discounts">' + discountChips('ai') + '</div>' +
-              '<div class="sg-panel-title">' + esc(oppLabel) + '贵族卡 (' + ai.nobles.length + ')</div>' +
-              '<div class="sg-nobles sg-nobles-small">' + (aiNobleHtml || '<span class="sg-empty-hint">暂无</span>') + '</div>' +
+              (local
+                ? '<div class="sg-panel-title">🏆 各玩家积分</div>' +
+                  local.names.map((nm, i) =>
+                    '<div class="gu-player-chip ' + (i === local.seat ? 'cur' : '') + '" style="--gu-c:' + GameUI.COLORS[i] + ';margin:0 6px 6px 0">' +
+                      '<span class="gu-dot"></span>' + esc(nm) +
+                      '<small>' + (i === local.seat ? scoreOf('player') : scoreOfSeat(local.seats[i] || blankSeat())) + ' 分 · 卡×' + (i === local.seat ? player.cards.length : (local.seats[i] || blankSeat()).cards.length) + '</small>' +
+                    '</div>').join('')
+                : '<div class="sg-panel-title">' + esc(oppLabel) + '状态（宝石 ' + gemTotal(ai.gems) + '/10）</div>' +
+                  '<div class="sg-gems">' + gemRow(ai.gems, false) + '</div>' +
+                  '<div class="sg-panel-title">' + esc(oppLabel) + '发展卡 (' + ai.cards.length + ') · 折扣</div>' +
+                  '<div class="sg-discounts">' + discountChips('ai') + '</div>' +
+                  '<div class="sg-panel-title">' + esc(oppLabel) + '贵族卡 (' + ai.nobles.length + ')</div>' +
+                  '<div class="sg-nobles sg-nobles-small">' + (aiNobleHtml || '<span class="sg-empty-hint">暂无</span>') + '</div>') +
               '<div class="sg-panel-title">对局动态</div>' +
               '<div class="sg-log">' + (logHtml || '<div class="sg-log-line">对局开始</div>') + '</div>' +
             '</div>' +
@@ -743,6 +827,39 @@
         '</div>';
 
       bindEvents();
+      updateActionBar();
+    }
+
+    /** 统一底部行动条点击分发 */
+    function onBarPick(key) {
+      if (ended || !state || state.turn !== 'player' || state.pending) return;
+      if (key === 'phase-take') {
+        state.phase = 'take'; state.takeMode = null; state.takeSel = [];
+        state.message = '点宝石选不同色（最多 3 种），再点已选色可改拿同色 2 枚（银行≥4）'; render();
+      } else if (key === 'phase-buy') {
+        state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+        state.message = '点一张可购买的明牌，或点自己的预留牌购买'; render();
+      } else if (key === 'phase-reserve') {
+        if (state.player.reserved.length >= 3) { state.message = '预定已达上限（3 张）'; render(); return; }
+        state.phase = 'reserve'; state.message = '点击一张明牌预定，或盲抽牌堆顶'; render();
+      } else if (key === 'cancel-phase') {
+        state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+        state.message = '你的回合：取宝石 / 购买发展卡 / 预定发展卡'; render();
+      }
+    }
+
+    /** 统一底部行动条（参考 game.hullqin.cn 的操作手感） */
+    function updateActionBar() {
+      if (!actionBar) return;
+      const can = state && state.turn === 'player' && !ended && !state.pending;
+      const ph = state ? state.phase : 'normal';
+      const items = [
+        { key: 'phase-take', icon: '💎', label: '取宝石', active: ph === 'take', disabled: !can },
+        { key: 'phase-buy', icon: '💰', label: '购买发展卡', active: ph === 'normal', disabled: !can },
+        { key: 'phase-reserve', icon: '💳', label: '预定发展卡', active: ph === 'reserve', disabled: !can || (state && state.player.reserved.length >= 3) },
+      ];
+      if (ph !== 'normal') items.push({ key: 'cancel-phase', icon: '❌', label: '取消', disabled: !can || ph === 'discard' });
+      actionBar.update(items);
     }
 
     function discountChips(side) {
@@ -756,7 +873,8 @@
 
     /* ---------- 事件绑定 ---------- */
     function bindEvents() {
-      root.querySelectorAll('[data-act]').forEach(el => {
+      const contentEl = root.querySelector('.sg-root-content') || root;
+      contentEl.querySelectorAll('[data-act]').forEach(el => {
         el.onclick = function () {
           if (ended) return;
           const act = el.getAttribute('data-act');
@@ -767,18 +885,34 @@
             if (!p) return;
             state.pending = null;
             if (p.type === 'buy') {
-              const ok = buyCard('player', p.card, p.from === 'reserved');
-              if (ok) {
-                addLog('你买下一张 ' + p.card.points + ' 分卡');
-                state.message = '购买成功，轮到' + oppLabel;
-                afterPlayerAction();
+              const doBuy = (chosenNobleId) => {
+                const ok = buyCard('player', p.card, p.from === 'reserved', chosenNobleId);
+                if (ok) {
+                  addLog('你买下一张 ' + p.card.points + ' 分卡');
+                  state.message = '购买成功，轮到' + oppText();
+                  afterPlayerAction();
+                }
+              };
+              // 多重选择：同时满足多位贵族时，任选其一
+              const elig = eligibleNobles('player', p.card);
+              if (elig.length > 1) {
+                GameUI.choose({
+                  title: '👑 同时满足 ' + elig.length + ' 位贵族',
+                  desc: '按原版规则每回合最多获得 1 位贵族，请选择要获得的贵族',
+                  options: elig.map(n => ({
+                    key: n.id, label: (n.name || '贵族') + ' · +' + n.points + ' 分',
+                    sub: '需要 ' + Object.keys(n.require).map(k => GEM_MAP[k].name + '×' + n.require[k]).join('、'),
+                  })),
+                }).then(chosen => { if (chosen) doBuy(chosen); else render(); });
+              } else {
+                doBuy(null);
               }
             } else if (p.type === 'reserve') {
               const got = reserveCard('player', p.card, p.blindTier);
               if (got) {
                 const goldTxt = state.bank.gold >= 0 && p.hadGold ? '并获得 1 枚黄金' : '';
                 addLog('你预定了一张 ' + got.points + ' 分卡' + goldTxt);
-                state.message = '预定成功，轮到' + oppLabel;
+                state.message = '预定成功，轮到' + oppText();
                 state.phase = 'normal';
                 afterPlayerAction();
               }
@@ -786,7 +920,7 @@
               takeGems('player', p.keys, p.countEach);
               addLog('你拿走了 ' + p.keys.map(k => GEM_MAP[k].name + '×' + p.countEach).join('、'));
               state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
-              state.message = '已拿取宝石，轮到' + oppLabel;
+              state.message = '已拿取宝石，轮到' + oppText();
               afterPlayerAction();
             }
             return;
@@ -882,22 +1016,34 @@
     return {
       start: function (mountEl) {
         clearTimers();
-        root = mountEl;
         ended = false;
+        if (mountEl) {
+          mountEl.innerHTML = '';
+          root = document.createElement('div');
+          mountEl.appendChild(root);
+          if (typeof GameUI !== 'undefined') actionBar = GameUI.actionBar(mountEl, onBarPick);
+        } else { root = null; actionBar = null; }
         if (net && net.mySide === 'ai') {
           // 访客：等待房主发牌，不自行创建随机初始状态
           state = null;
-          root.innerHTML = '<div class="net-wait">⏳ 等待房主发牌…</div>';
+          if (root) root.innerHTML = '<div class="net-wait">⏳ 等待房主发牌…</div>';
           return;
         }
         state = newState();
+        if (local) {
+          local.seats = [];
+          for (let i = 0; i < local.count; i++) local.seats.push(blankSeat());
+          local.seat = 0;
+          loadLocalSeat(0);
+        }
         fillAllMarkets();
-        state.message = '你的回合：取宝石 / 购买发展卡 / 预定发展卡';
+        state.message = curName() + ' 的回合：取宝石 / 购买发展卡 / 预定发展卡';
         render();
         if (net) net.onState(exportState());
+        if (local) GameUI.handover(local.names[0], GameUI.COLORS[0], '第一位玩家请接手，开始本局').then(() => render());
       },
       applyState: applyState,
-      destroy: function () { clearTimers(); ended = true; if (root) root.innerHTML = ''; root = null; },
+      destroy: function () { clearTimers(); ended = true; if (actionBar) { actionBar.destroy(); actionBar = null; } if (root && root.parentNode) root.parentNode.innerHTML = ''; root = null; },
     };
   }
 

@@ -148,16 +148,36 @@
     const isGuest = !!(net && net.mySide === 'guest');
     const myIdx = isGuest ? 1 : 0;
     const oppIdx = 1 - myIdx;
+    // 本地多人同屏：2~4 位真人轮流，无 AI
+    const local = opts.local && opts.local.count >= 2 ? {
+      count: Math.min(4, opts.local.count),
+      names: (opts.local.names || []).slice(0, 4),
+    } : null;
+    if (local) while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
+    let handoverBusy = false;
 
-    let state = null, mount = null, ended = false, timers = [];
+    let state = null, mount = null, mountWrap = null, actionBar = null, ended = false, timers = [];
     function later(fn, ms) { const t = setTimeout(fn, ms); timers.push(t); }
     function clearTimers() { timers.forEach(clearTimeout); timers = []; }
     function netEmit() { if (net && isHost && state) net.onState(exportState()); }
     function exportState() { return clone(state); }
     function importState(raw) { return clone(raw); }
     function myTurnLocal() {
-      return !!state && !ended && state.phase !== 'over' &&
-        (state.phase === 'bonus' || state.turn === myIdx);
+      if (!state || ended || handoverBusy || state.phase === 'over') return false;
+      // 本地多人同屏：所有玩家共用一台设备，交接完成后当前行动者（state.turn）即可操作
+      if (local) return true;
+      return state.phase === 'bonus' || state.turn === myIdx;
+    }
+    function curIdx() { return local ? state.turn : myIdx; }
+    function localHandover(subtitle) {
+      if (!local || !state) return;
+      const i = state.turn;
+      handoverBusy = true;
+      render();
+      GameUI.handover(local.names[i], GameUI.COLORS[i], subtitle).then(() => {
+        handoverBusy = false;
+        render();
+      });
     }
     function log(msg) {
       if (!state) return;
@@ -189,10 +209,12 @@
         tray: deck.splice(0, 3),
         feeder: feeder,
         goalOrder: shuffle(GOALS.map(g => g.key)).slice(0, 4),
-        players: [
-          makePlayer(isHost ? (net ? net.hostName : pname) : (net ? net.guestName : '电脑鸟舍'), false),
-          makePlayer(isHost ? (net ? net.guestName : '电脑鸟舍') : (net ? net.hostName : pname), !net),
-        ],
+        players: local
+          ? local.names.map(nm => makePlayer(nm, false))
+          : [
+              makePlayer(isHost ? (net ? net.hostName : pname) : (net ? net.guestName : '电脑鸟舍'), false),
+              makePlayer(isHost ? (net ? net.guestName : '电脑鸟舍') : (net ? net.hostName : pname), !net),
+            ],
         pending: null,
         log: [],
         ended: false,
@@ -386,8 +408,24 @@
       const p = state.players[pi];
       if (state.phase !== 'bonus' || p.bonusChoices.indexOf(key) < 0) return false;
       p.bonus = key;
-      if (state.players.every(x => x.bonus)) state.phase = 'action';
       log(p.name + ' 选择了奖励卡「' + (BONUSES.find(b => b.key === key) || {}).name + '」');
+      if (local) {
+        const next = state.players.findIndex(x => !x.bonus);
+        if (next >= 0) {
+          state.turn = next;
+          if (mount) render();
+          netEmit();
+          localHandover('请选择你的开局奖励卡');
+        } else {
+          state.phase = 'action';
+          state.turn = 0;
+          if (mount) render();
+          netEmit();
+          localHandover('第一位玩家开始行动');
+        }
+        return true;
+      }
+      if (state.players.every(x => x.bonus)) state.phase = 'action';
       if (mount) { render(); netEmit(); }
       if (!net && state.players[0].bonus && state.players[1].isAI && !state.players[1].bonus) later(aiTurn, 300);
       return true;
@@ -462,6 +500,21 @@
       const p = state.players[state.turn];
       p.actionsUsed++;
       const limit = ROUND_ACTIONS[state.round - 1];
+      if (local) {
+        if (state.players.every(x => x.actionsUsed >= limit)) {
+          state.turn = 0;
+          endRound();
+        } else {
+          let next = state.turn;
+          for (let k = 1; k <= local.count; k++) {
+            const cand = (state.turn + k) % local.count;
+            if (state.players[cand].actionsUsed < limit) { next = cand; break; }
+          }
+          state.turn = next;
+          localHandover('轮到你行动 · 本回合还剩 ' + Math.max(0, limit - state.players[next].actionsUsed) + ' 次行动');
+        }
+        return;
+      }
       // 原版：双方轮流各用完本回合行动次数（8/7/6/5）后才结算回合目标
       if (state.players.every(x => x.actionsUsed >= limit)) {
         state.turn = 0;
@@ -485,7 +538,8 @@
       state.phase = 'action';
       refillTray();
       log('— 第 ' + state.round + ' 回合开始（' + ROUND_ACTIONS[state.round - 1] + ' 次行动）—');
-      if (!net && state.players[1].isAI && state.turn === 1) later(aiTurn, 450);
+      if (local) localHandover('第 ' + state.round + ' 回合开始（' + ROUND_ACTIONS[state.round - 1] + ' 次行动）');
+      else if (!net && state.players[1].isAI && state.turn === 1) later(aiTurn, 450);
     }
     function endGame() {
       if (ended) return;
@@ -499,6 +553,16 @@
         p.score += foodTotal(p.food);
         p.score += allBirds(p).reduce((s, b) => s + (b.cached || 0) + (b.tucked || 0), 0);
       });
+      if (local) {
+        const ranked = state.players.slice().sort((a, b) => b.score - a.score || foodTotal(b.food) - foodTotal(a.food));
+        log('终局：' + ranked.map(p => p.name + ' ' + p.score).join(' / '));
+        render(); netEmit();
+        later(() => onEnd({ win: ranked[0] === state.players[0], local: true,
+          playerScore: state.players[0].score, aiScore: Math.max.apply(null, state.players.slice(1).map(p => p.score)),
+          playerName: ranked[0].name, round: state.round, birds: allBirds(state.players[0]).length,
+          ranking: ranked.map(p => ({ name: p.name, score: p.score })) }), 400);
+        return;
+      }
       const me = state.players[myIdx], opp = state.players[oppIdx];
       const myFood = foodTotal(me.food), oppFood = foodTotal(opp.food);
       const win = me.score !== opp.score ? me.score > opp.score : myFood >= oppFood;
@@ -603,7 +667,8 @@
     function render() {
       if (!mount) return;
       if (!state) { mount.innerHTML = '<div class="net-wait">⏳ 等待房主开始对局…</div>'; return; }
-      const me = state.players[myIdx], opp = state.players[oppIdx];
+      const me = local ? state.players[state.turn] : state.players[myIdx];
+      const opp = local ? state.players[(state.turn + 1) % state.players.length] : state.players[oppIdx];
       const goal = GOALS.find(g => g.key === state.goalOrder[state.round - 1]) || GOALS[0];
       const limit = ROUND_ACTIONS[state.round - 1];
 
@@ -658,14 +723,20 @@
       let actionHtml = '';
       if (state.phase === 'bonus') {
         if (myTurnLocal() && !me.bonus) {
-          actionHtml = '<div class="ws-pick-box"><b>🎁 选择本局奖励卡（二选一）</b><div class="ws-bonus-opts">' +
+          actionHtml = '<div class="ws-pick-box"><b>🎁 ' + esc(me.name) + ' 请选择本局奖励卡（二选一）</b><div class="ws-bonus-opts">' +
             me.bonusChoices.map(k => {
               const bo = BONUSES.find(x => x.key === k);
               return '<button class="btn btn-ghost" data-bonus="' + k + '" data-confirm="确定选择这张奖励卡吗？选定后本局不可更改。">' + bo.name + '：' + bo.desc + '</button>';
             }).join('') + '</div></div>';
         } else actionHtml = '<div class="ws-pick-box">等待 ' + esc(opp.name) + ' 选择奖励卡…</div>';
       } else if (state.phase === 'over') {
-        actionHtml = '<div class="ws-pick-box">🏁 对局结束 · ' + esc(me.name) + ' ' + me.score + ' : ' + opp.score + ' ' + esc(opp.name) + '</div>';
+        if (local) {
+          const ranked = state.players.slice().sort((a, b) => b.score - a.score || foodTotal(b.food) - foodTotal(a.food));
+          actionHtml = '<div class="ws-pick-box">🏁 对局结束 · 🏆 ' + esc(ranked[0].name) + ' 获胜（' +
+            ranked.map(p => esc(p.name) + ' ' + p.score + ' 分').join(' / ') + '）</div>';
+        } else {
+          actionHtml = '<div class="ws-pick-box">🏁 对局结束 · ' + esc(me.name) + ' ' + me.score + ' : ' + opp.score + ' ' + esc(opp.name) + '</div>';
+        }
       } else {
         const myTurn = myTurnLocal();
         if (myTurn && state.phase === 'play_bird') {
@@ -690,7 +761,9 @@
             '<button class="btn btn-ghost" data-act="draw" data-confirm="确定执行「抽鸟牌」吗？将消耗本回合 1 次行动。">🃏 抽鸟牌</button>' +
             (canSwapFood(me) ? '<button class="btn btn-ghost" data-act="swap">🔄 2 换 1 食物</button>' : '');
         } else {
-          actionHtml = '<span class="ws-tip">⏳ 等待 ' + esc(opp.name) + ' 行动…</span>';
+          actionHtml = '<span class="ws-tip">' +
+            (local && handoverBusy ? '🔄 正在交接设备，请下一位玩家接手…' : '⏳ 等待 ' + esc(opp.name) + ' 行动…') +
+            '</span>';
         }
         actionHtml += '<span class="ws-tip">本回合剩余 ' + Math.max(0, limit - me.actionsUsed) + ' 次行动</span>';
       }
@@ -698,19 +771,38 @@
       const foodBar = FOODS.map(f => '<span class="ws-food-chip" style="--fc:' + f.color + '" title="' + f.name + '">' +
         f.icon + ' <b>' + (me.food[f.key] || 0) + '</b></span>').join('');
       const oppFood = FOODS.map(f => (opp.food[f.key] || 0) ? f.icon + (opp.food[f.key]) : '').filter(Boolean).join(' ');
-
-      mount.innerHTML =
-        '<div class="ws-game">' +
-          '<div class="ws-scorebar">' +
+      const localPlayersHtml = local
+        ? '<div class="gu-players">' + state.players.map((p, i) =>
+            '<div class="gu-player-chip ' + (i === state.turn ? 'cur' : '') + '" style="--gu-c:' + GameUI.COLORS[i] + '">' +
+              '<span class="gu-dot"></span>' + esc(p.name) +
+              '<small>' + p.score + ' 分 · 🐦' + allBirds(p).length + ' 🥚' + totalEggs(p) +
+              ' · 剩 ' + Math.max(0, limit - p.actionsUsed) + ' 步</small>' +
+            '</div>').join('') + '</div>'
+        : '';
+      const scorebarHtml = local
+        ? localPlayersHtml
+        : '<div class="ws-scorebar">' +
             '<div class="ws-side"><span>🟢 ' + esc(state.players[0].name) + '</span><b>' + state.players[0].score + '</b>' +
               '<small>🐦' + allBirds(state.players[0]).length + ' 🥚' + totalEggs(state.players[0]) + '</small></div>' +
             '<div class="ws-mid">R' + state.round + '/4 · ' + limit + '步</div>' +
             '<div class="ws-side"><span>🔵 ' + esc(state.players[1].name) + '</span><b>' + state.players[1].score + '</b>' +
               '<small>🐦' + allBirds(state.players[1]).length + ' 🥚' + totalEggs(state.players[1]) + '</small></div>' +
-          '</div>' +
-          '<div class="ws-opp-board">🔭 ' + esc(opp.name) + ' 的保护区：' + oppBoardHtml + ' · 手牌 ' + opp.hand.length + ' 张 · 奖励卡 ' +
-            esc((BONUSES.find(b => b.key === opp.bonus) || {}).name || '未选') + '</div>' +
-          '<div class="ws-goal">🎯 本轮目标：<b>' + goal.name + '</b> · ' + goal.desc + '</div>' +
+          '</div>';
+      const oppRowHtml = local ? '' :
+        '<div class="ws-opp-board">🔭 ' + esc(opp.name) + ' 的保护区：' + oppBoardHtml + ' · 手牌 ' + opp.hand.length + ' 张 · 奖励卡 ' +
+          esc((BONUSES.find(b => b.key === opp.bonus) || {}).name || '未选') + '</div>';
+      const foodTitle = '🖐️ 手牌（' + me.hand.length + '）· 食物：' + foodBar +
+        (local ? '' : ' · 对手食物 ' + oppFood);
+
+      const content = mount.querySelector('.ws-root-content') || (() => {
+        mount.innerHTML = '<div class="ws-root-content"></div>';
+        return mount.querySelector('.ws-root-content');
+      })();
+      content.innerHTML =
+        '<div class="ws-game">' +
+          scorebarHtml +
+          oppRowHtml +
+          '<div class="ws-goal">🎯 第 ' + state.round + '/4 回合 · 本轮目标：<b>' + goal.name + '</b> · ' + goal.desc + '（每人 ' + limit + ' 次行动）</div>' +
           '<div class="ws-public">' +
             '<div class="ws-feeder"><div class="ws-pub-title">🎲 喂食器（' + state.feeder.length + ' 骰）</div><div class="ws-dice">' + feederHtml + '</div></div>' +
             '<div class="ws-tray"><div class="ws-pub-title">🃏 鸟类供应区（牌库 ' + state.deck.length + '）</div><div class="ws-tray-cards">' + trayHtml + '</div></div>' +
@@ -718,64 +810,151 @@
           '<div class="ws-my-board"><div class="ws-board-title">🏡 ' + esc(me.name) + ' 的保护区 · 奖励卡：' +
             esc((BONUSES.find(b => b.key === me.bonus) || {}).name || '未选') + '</div>' + rowsHtml + '</div>' +
           '<div class="ws-actionbar">' + actionHtml + '</div>' +
-          '<div class="ws-hand"><div class="ws-pub-title">🖐️ 手牌（' + me.hand.length + '）· 食物：' + foodBar +
-            ' · 对手食物 ' + oppFood + '</div><div class="ws-hand-cards">' + handHtml + '</div></div>' +
+          '<div class="ws-hand"><div class="ws-pub-title">' + foodTitle + '</div><div class="ws-hand-cards">' + handHtml + '</div></div>' +
           '<div class="ws-log">' + state.log.slice(0, 4).map(l => '<div>' + esc(l) + '</div>').join('') + '</div>' +
         '</div>';
       bindEvents();
+      updateActionBar();
+    }
+
+    /* ---------- 底部行动条（参考 game.hullqin.cn 的操作手感） ---------- */
+    function updateActionBar() {
+      if (!actionBar) return;
+      const can = myTurnLocal();
+      const ph = state ? state.phase : '';
+      const me = state ? (local ? state.players[state.turn] : state.players[myIdx]) : null;
+      const items = [];
+      if (ph === 'bonus') {
+        items.push({ key: 'bonus', icon: '🎁', label: '选择奖励卡', active: !me || !me.bonus, disabled: !can || (me && me.bonus) });
+      } else if (ph === 'action') {
+        items.push({ key: 'play', icon: '🐦', label: '打出鸟卡', active: true, disabled: !can });
+        items.push({ key: 'food', icon: '🌾', label: '获取食物', disabled: !can });
+        items.push({ key: 'egg', icon: '🥚', label: '下蛋', disabled: !can });
+        items.push({ key: 'draw', icon: '🃏', label: '抽鸟牌', disabled: !can });
+        items.push({ key: 'swap', icon: '🔄', label: '2 换 1', disabled: !can || !me || !canSwapFood(me) });
+      } else if (['play_bird', 'choose_food', 'choose_draw', 'swap'].indexOf(ph) >= 0) {
+        items.push({ key: 'cancel-play', icon: '❌', label: '取消', disabled: !can });
+      }
+      actionBar.update(items);
+    }
+    function onBarPick(key) {
+      if (!myTurnLocal()) return;
+      const me = local ? state.players[state.turn] : state.players[myIdx];
+      if (key === 'cancel-play') { act('cancel-play'); return; }
+      if (key === 'egg') { act('egg'); return; }
+      if (key === 'bonus') {
+        if (!me.bonusChoices || !me.bonusChoices.length) return;
+        if (me.bonusChoices.length === 1) { act('bonus', { key: me.bonusChoices[0] }); return; }
+        GameUI.choose({
+          title: '🎁 选择本局奖励卡',
+          desc: '二选一，选定后本局不可更改',
+          options: me.bonusChoices.map(k => {
+            const bo = BONUSES.find(x => x.key === k) || {};
+            return { key: k, label: bo.name, sub: bo.desc };
+          }),
+        }).then(k => { if (k) act('bonus', { key: k }); });
+      } else if (key === 'play') {
+        const opts = [];
+        me.hand.forEach((bid, i) => {
+          const b = BIRD_MAP[bid];
+          for (let col = 0; col < 5; col++) {
+            if (!canPlayBird(me, b, col)) continue;
+            opts.push({ key: i + ':' + col, label: b.cn + ' → ' + HABS[b.hab].icon + ' 第 ' + (col + 1) + ' 格',
+              sub: '+' + b.pts + ' 分 · ' + (EGG_COST[col] ? '需 🥚×' + EGG_COST[col] : '免费') + ' · ' + foodIcons(b.cost),
+              html: foodIcons(b.cost) });
+          }
+        });
+        if (!opts.length) { showToast('当前没有可打出的鸟卡，可先获取食物或下蛋'); return; }
+        GameUI.choose({
+          title: '🐦 打出鸟卡',
+          desc: '选择一只鸟与放置格（共 ' + opts.length + ' 种可选）',
+          options: opts.slice(0, 16),
+        }).then(k => {
+          if (!k) return;
+          const parts = k.split(':').map(Number);
+          act('play-bird', { hand: parts[0], col: parts[1] });
+        });
+      } else if (key === 'food') {
+        const dice = {};
+        state.feeder.forEach(k => { dice[k] = (dice[k] || 0) + 1; });
+        const opts = Object.keys(dice).map(k => ({
+          key: k, label: FOOD_MAP[k].icon + ' ' + FOOD_MAP[k].name,
+          sub: '喂食器中有 ' + dice[k] + ' 枚 · 森林棕色能力会额外取食',
+        }));
+        if (!opts.length) { act('food-pick', { key: null }); return; }
+        GameUI.choose({ title: '🌾 获取食物', desc: '从喂食器自选 1 枚食物', options: opts })
+          .then(k => { if (k) act('food-pick', { key: k }); });
+      } else if (key === 'draw') {
+        const opts = state.tray.map(id => {
+          const b = BIRD_MAP[id];
+          return { key: id, label: '🃏 ' + b.cn, sub: '+' + b.pts + ' 分 · ' + HABS[b.hab].name + ' · 供应区' };
+        });
+        opts.push({ key: '__deck', label: '📚 从牌库盲抽', sub: '不公开抽到的鸟牌' });
+        GameUI.choose({ title: '🃏 抽鸟牌', desc: '从供应区选 1 张或直接盲抽（手牌上限 7）', options: opts })
+          .then(k => { if (k) act('draw-pick', { from: k === '__deck' ? true : k }); });
+      } else if (key === 'swap') {
+        GameUI.choose({
+          title: '🔄 2 换 1 食物',
+          desc: '消耗任意 2 枚食物换取 1 枚指定食物（不消耗行动）',
+          options: FOODS.map(f => ({ key: f.key, label: f.icon + ' ' + f.name, sub: '换取 1 枚' + f.name })),
+        }).then(k => { if (k) act('swap-pick', { key: k }); });
+      }
     }
 
     function act(t, data) {
       if (!state || ended || !myTurnLocal()) return false;
       data = data || {};
       if (isGuest) { net.onCommand(t, data); return true; }
+      const pi = curIdx();
       let ok = false;
-      if (t === 'bonus') ok = chooseBonus(myIdx, data.key);
+      if (t === 'bonus') ok = chooseBonus(pi, data.key);
       else if (t === 'play') { state.phase = 'play_bird'; ok = true; }
       else if (t === 'food') { state.phase = 'choose_food'; ok = true; }
       else if (t === 'draw') { state.phase = 'choose_draw'; ok = true; }
       else if (t === 'swap') { state.phase = 'swap'; ok = true; }
       else if (t === 'cancel-play') { state.phase = 'action'; ok = true; }
-      else if (t === 'play-bird' && (state.phase === 'play_bird' || state.phase === 'action')) ok = playBird(myIdx, data.hand, data.col);
-      else if (t === 'food-pick' && state.phase === 'choose_food') { actFood(myIdx, data.key); ok = true; }
-      else if (t === 'draw-pick' && state.phase === 'choose_draw') { actDraw(myIdx, data.from || true); ok = true; }
-      else if (t === 'swap-pick' && state.phase === 'swap') { ok = swapFood(state.players[myIdx], data.key); if (ok) state.phase = 'action'; }
-      else if (t === 'egg' && state.phase === 'action') { actEgg(myIdx); ok = true; }
+      else if (t === 'play-bird' && (state.phase === 'play_bird' || state.phase === 'action')) ok = playBird(pi, data.hand, data.col);
+      else if (t === 'food-pick' && state.phase === 'choose_food') { actFood(pi, data.key); ok = true; }
+      else if (t === 'draw-pick' && state.phase === 'choose_draw') { actDraw(pi, data.from || true); ok = true; }
+      else if (t === 'swap-pick' && state.phase === 'swap') { ok = swapFood(state.players[pi], data.key); if (ok) state.phase = 'action'; }
+      else if (t === 'egg' && state.phase === 'action') { actEgg(pi); ok = true; }
       if (ok) {
         if (['play-bird', 'food-pick', 'draw-pick', 'egg'].indexOf(t) >= 0) {
           state.phase = 'action';
           endAction();
         }
         render(); netEmit();
-        if (!net && state.turn === 1 && state.phase !== 'over') later(aiTurn, 420);
+        if (!net && !local && state.turn === 1 && state.phase !== 'over') later(aiTurn, 420);
       }
       return ok;
     }
 
     function bindEvents() {
-      mount.querySelectorAll('[data-act]').forEach(el => {
+      const content = mount.querySelector('.ws-root-content') || mount;
+      content.querySelectorAll('[data-act]').forEach(el => {
         el.onclick = () => act(el.getAttribute('data-act'), { from: el.getAttribute('data-from') });
       });
-      mount.querySelectorAll('[data-bonus]').forEach(el => {
+      content.querySelectorAll('[data-bonus]').forEach(el => {
         el.onclick = () => act('bonus', { key: el.getAttribute('data-bonus') });
       });
-      mount.querySelectorAll('[data-feedidx]').forEach(el => {
+      content.querySelectorAll('[data-feedidx]').forEach(el => {
         el.onclick = () => act('food-pick', { key: state.feeder[+el.getAttribute('data-feedidx')] });
       });
-      mount.querySelectorAll('[data-tray]').forEach(el => {
+      content.querySelectorAll('[data-tray]').forEach(el => {
         el.onclick = () => act('draw-pick', { from: el.getAttribute('data-tray') });
       });
-      mount.querySelectorAll('[data-swap]').forEach(el => {
+      content.querySelectorAll('[data-swap]').forEach(el => {
         el.onclick = () => act('swap-pick', { key: el.getAttribute('data-swap') });
       });
-      mount.querySelectorAll('[data-hand]').forEach(el => {
+      content.querySelectorAll('[data-hand]').forEach(el => {
         el.onclick = () => act('play-bird', { hand: +el.getAttribute('data-hand'), col: +el.getAttribute('data-col') });
       });
-      mount.querySelectorAll('[data-col]').forEach(el => {
+      content.querySelectorAll('[data-col]').forEach(el => {
         if (!el.hasAttribute('data-hand')) el.onclick = () => {
           const hi = +el.getAttribute('data-hab'), ci = +el.getAttribute('data-col');
-          const idx = state.players[myIdx].hand.findIndex(id => {
-            const b = BIRD_MAP[id]; return b.hab === hi && canPlayBird(state.players[myIdx], b, ci);
+          const p = state.players[curIdx()];
+          const idx = p.hand.findIndex(id => {
+            const b = BIRD_MAP[id]; return b.hab === hi && canPlayBird(p, b, ci);
           });
           if (idx >= 0) act('play-bird', { hand: idx, col: ci });
         };
@@ -812,14 +991,30 @@
       }
     }
     function start(el) {
-      clearTimers(); ended = false; mount = el || mount;
+      clearTimers(); ended = false; handoverBusy = false;
+      mountWrap = el || mount;
+      if (mountWrap) {
+        mountWrap.innerHTML = '';
+        const content = document.createElement('div');
+        mountWrap.appendChild(content);
+        mount = content;
+        if (typeof GameUI !== 'undefined') actionBar = GameUI.actionBar(mountWrap, onBarPick);
+      } else {
+        mount = null;
+        actionBar = null;
+      }
       if (isGuest) { state = null; render(); return; }
       state = newState();
       log('保护区建成，请选择奖励卡');
       render(); netEmit();
-      if (!net && state.players[1].isAI) later(aiTurn, 400);
+      if (local) localHandover('请选择你的开局奖励卡');
+      else if (!net && state.players[1].isAI) later(aiTurn, 400);
     }
-    function destroy() { clearTimers(); if (mount) mount.innerHTML = ''; }
+    function destroy() {
+      clearTimers();
+      if (actionBar) { actionBar.destroy(); actionBar = null; }
+      if (mountWrap) mountWrap.innerHTML = '';
+    }
 
     return { start: start, destroy: destroy, applyState: applyState, handleCommand: handleCommand,
       act: act, getState: function () { return state; }, meta: { BIRDS: BIRDS, GOALS: GOALS, BONUSES: BONUSES } };
