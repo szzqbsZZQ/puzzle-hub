@@ -103,17 +103,20 @@ window.GameUI = (function () {
   /* ---------- 本地多人设置弹窗 ----------
    * 返回 Promise<{count, names}|null>
    */
-  function setupLocal(gameName) {
+  function setupLocal(gameName, maxCount) {
     return new Promise(resolve => {
       const mask = document.createElement('div');
       mask.className = 'modal-mask gu-local-setup';
-      const defaultNames = ['玩家 1', '玩家 2', '玩家 3', '玩家 4'];
+      const max = Math.min(5, Math.max(2, +maxCount || 4));
+      const counts = [];
+      for (let n = 2; n <= max; n++) counts.push(n);
+      const defaultNames = ['玩家 1', '玩家 2', '玩家 3', '玩家 4', '玩家 5'];
       mask.innerHTML =
         '<div class="gu-local-box">' +
           '<h3>👥 本地多人同屏 · ' + esc(gameName || '') + '</h3>' +
           '<p class="gu-choose-desc">在同一台设备上轮流操作，无需联网或注册</p>' +
           '<div class="gu-local-count">' +
-            [2, 3, 4].map(n => '<button class="gu-local-cnt" data-n="' + n + '">' + n + ' 人</button>').join('') +
+            counts.map(n => '<button class="gu-local-cnt" data-n="' + n + '">' + n + ' 人</button>').join('') +
           '</div>' +
           '<div class="gu-local-names" id="guLocalNames"></div>' +
           '<div class="gu-local-btns">' +

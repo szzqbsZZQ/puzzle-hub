@@ -148,7 +148,7 @@
     var lcfg = config.local && config.local.count >= 2 ? config.local : null;
     var players;
     if (lcfg) {
-      var nms = (lcfg.names || []).slice(0, 4);
+      var nms = (lcfg.names || []).slice(0, 5);
       while (nms.length < lcfg.count) nms.push('玩家 ' + (nms.length + 1));
       players = nms.map(function (nm) { return makePlayer(nm, false); });
     } else {
@@ -284,25 +284,44 @@
     var pname = config.playerName || '你';
     var state = null, mount = null, mountWrap = null, actionBar = null, timers = [];
     var handoverBusy = false;
-    // 本地多人同屏：2~4 位真人，依次派遣/决策/喂食
+    // 本地多人同屏 / 联机多人：2~5 位真人，依次派遣/决策/喂食
     var local = config.local && config.local.count >= 2 ? {
-      count: Math.min(4, config.local.count),
-      names: (config.local.names || []).slice(0, 4),
+      count: Math.min(5, config.local.count),
+      names: (config.local.names || []).slice(0, 5),
     } : null;
     if (local) while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
     // 联机模式：host 为唯一权威（掷骰/结算）；guest 镜像状态并发送指令。
     var net = config.net && config.net.enabled ? {
       enabled: true,
+      online: !!config.net.online,
       mySide: config.net.mySide === 'guest' ? 'guest' : 'host',
+      mySeat: typeof config.net.mySeat === 'number' ? config.net.mySeat : 0,
       oppName: config.net.oppName || '对手',
       hostName: config.net.hostName || pname,
       guestName: config.net.guestName || '对手',
       onState: typeof config.net.onState === 'function' ? config.net.onState : function () {},
       onCommand: typeof config.net.onCommand === 'function' ? config.net.onCommand : function () {},
     } : null;
-    function isHost() { return !!(net && net.mySide === 'host'); }
-    function isGuest() { return !!(net && net.mySide === 'guest'); }
-    function netEmit() { if (isHost() && state) net.onState(exportState()); }
+    var online = !!(net && net.online);
+    var mySeat = online ? net.mySeat : 0;
+    var amIOnlineGuest = !!(net && net.mySide === 'guest' && online);
+    function isHost() { return !!(net && net.mySide === 'host' && !online); }
+    function isGuest() { return !!(net && net.mySide === 'guest' && !online); } // 仅旧 2 人访客镜像模式
+    function isNetHost() { return !!(net && net.mySide === 'host'); }
+    function netEmit() { if (isNetHost() && state) net.onState(exportState()); }
+    function localHandover(name, color, subtitle) {
+      if (online) return Promise.resolve();
+      return GameUI.handover(name, color, subtitle);
+    }
+    function onlineCmd(t, data) {
+      if (amIOnlineGuest && net) net.onCommand(t, data);
+    }
+    function myActionSeat() {
+      if (!state) return mySeat;
+      if (state.pendingDecision && typeof state.pendingDecision.pi === 'number') return state.pendingDecision.pi;
+      if (state.phase === 'assign') return state.assignIdx || 0;
+      return state.activeIdx || 0;
+    }
 
     /** 导出线路状态：guest 视角互换 players/startPlayer/resolveIdx/pendingDecision.pi */
     function exportState() {
@@ -327,7 +346,7 @@
     function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); }
     function clearTimers() { timers.forEach(clearTimeout); timers = []; }
     function log(msg) {
-      if (net) msg = String(msg).replace(/你/g, (isHost() ? net.hostName : net.guestName)).replace(/电脑/g, net.oppName);
+      if (net && !online) msg = String(msg).replace(/你/g, (isHost() ? net.hostName : net.guestName)).replace(/电脑/g, net.oppName);
       state.log.unshift(msg); if (state.log.length > 30) state.log.pop();
     }
     function playerCount() { return state ? state.players.length : (local ? local.count : 2); }
@@ -406,9 +425,9 @@
           if (next < playerCount()) {
             state.assignIdx = next;
             state.activeIdx = next;
-            handoverBusy = true;
+            if (!online) handoverBusy = true;
             render();
-            GameUI.handover(state.players[next].name, GameUI.COLORS[next], '请派遣你的工人，完成后交给下一位').then(function () {
+            localHandover(state.players[next].name, GameUI.COLORS[next], '请派遣你的工人，完成后交给下一位').then(function () {
               handoverBusy = false;
               if (!state.ended) render();
             });
@@ -488,14 +507,14 @@
         var si = locId === 'stack0' ? 0 : 1;
         if (p.isAI) { doBuyBuildingAI(pi, si, function () { nextResolveStep(pi); }); return; }
         state.pendingDecision = { kind: 'building', pi: pi, stackIndex: si };
-        if (local) { state.activeIdx = pi; render(); GameUI.handover(state.players[pi].name, GameUI.COLORS[pi], '轮到你做购买决策').then(function () { if (!state.ended && state.pendingDecision) render(); }); }
+        if (local) { state.activeIdx = pi; render(); localHandover(state.players[pi].name, GameUI.COLORS[pi], '轮到你做购买决策').then(function () { if (!state.ended && state.pendingDecision) render(); }); }
         else render();
         return; // 等待玩家决策
       } else if (locId.indexOf('civ') === 0) {
         var ci = parseInt(locId.slice(3), 10);
         if (p.isAI) { doBuyCivAI(pi, ci, function () { nextResolveStep(pi); }); return; }
         state.pendingDecision = { kind: 'civ', pi: pi, civIndex: ci };
-        if (local) { state.activeIdx = pi; render(); GameUI.handover(state.players[pi].name, GameUI.COLORS[pi], '轮到你做购买决策').then(function () { if (!state.ended && state.pendingDecision) render(); }); }
+        if (local) { state.activeIdx = pi; render(); localHandover(state.players[pi].name, GameUI.COLORS[pi], '轮到你做购买决策').then(function () { if (!state.ended && state.pendingDecision) render(); }); }
         else render();
         return;
       }
@@ -653,7 +672,7 @@
       if (need > 0) {
         state.pendingDecision = { kind: 'feed', need: need, pi: pi };
         render();
-        if (local) GameUI.handover(me.name, GameUI.COLORS[pi], '轮到你决定如何喂食部落').then(function () {
+        if (local) localHandover(me.name, GameUI.COLORS[pi], '轮到你决定如何喂食部落').then(function () {
           if (!state.ended && state.pendingDecision) render();
         });
       } else {
@@ -720,8 +739,8 @@
         state.activeIdx = state.startPlayer;
         log('— 第 ' + state.round + ' 轮 · 派遣工人 —');
         render();
-        handoverBusy = true;
-        GameUI.handover(state.players[state.startPlayer].name, GameUI.COLORS[state.startPlayer], '新一轮开始，由起始玩家先派遣').then(function () {
+        if (!online) handoverBusy = true;
+        localHandover(state.players[state.startPlayer].name, GameUI.COLORS[state.startPlayer], '新一轮开始，由起始玩家先派遣').then(function () {
           handoverBusy = false;
           if (!state.ended) render();
         });
@@ -738,11 +757,15 @@
       if (local) {
         var ranked = state.players.map(function (p) { return { p: p, f: finalScore(p) }; })
           .sort(function (a, b) { return b.f.total - a.f.total || b.f.tiebreak - a.f.tiebreak; });
+        var mine = state.players[mySeat] || state.players[0];
+        var mineF = finalScore(mine);
+        state._over = true;
         render();
         later(function () {
-          onEnd({ win: ranked[0].p === state.players[0], playerScore: ranked[0].f.total,
-            aiScore: ranked[1] ? ranked[1].f.total : 0, playerName: ranked[0].p.name,
-            round: state.round, local: true });
+          onEnd({ win: ranked[0].p === mine, playerScore: mineF.total,
+            aiScore: ranked[0] ? ranked[0].f.total : 0,
+            scoreText: ranked.map(function (r) { return r.p.name + ' ' + r.f.total; }).join(' · '),
+            playerName: mine.name, round: state.round, local: !online });
         }, 400);
         return;
       }
@@ -763,6 +786,23 @@
     function applyState(raw) {
       if (!raw) return;
       state = importState(raw);
+      if (online) {
+        render();
+        if (state._over && !state._endedLocal) {
+          state._endedLocal = true;
+          var ranked = state.players.map(function (p) { return { p: p, f: finalScore(p) }; })
+            .sort(function (a, b) { return b.f.total - a.f.total || b.f.tiebreak - a.f.tiebreak; });
+          var mine = state.players[mySeat] || state.players[0];
+          var mineF = finalScore(mine);
+          later(function () {
+            onEnd({ win: ranked[0].p === mine, playerScore: mineF.total,
+              aiScore: ranked[0] ? ranked[0].f.total : 0,
+              scoreText: ranked.map(function (r) { return r.p.name + ' ' + r.f.total; }).join(' · '),
+              playerName: mine.name, round: state.round, local: false });
+          }, 400);
+        }
+        return;
+      }
       render();
       if (state._over && !state._endedLocal) {
         state._endedLocal = true;
@@ -1048,13 +1088,13 @@
         window.__saAny = {};
         RES.forEach(function (r) { window.__saAny[r.key] = 0; });
       }
-      if (isHost()) netEmit();
+      if (isNetHost()) netEmit();
     }
 
     /** 统一底部行动条：完成派遣 / 跳过 / 多重选择建造或文明 */
     function updateActionBar() {
       if (!actionBar) return;
-      var can = !(state && state.ended) && !handoverBusy;
+      var can = !(state && state.ended) && !handoverBusy && (!amIOnlineGuest || myActionSeat() === mySeat);
       var items = [];
       if (state.phase === 'assign') {
         var used = Object.keys(P().assign).reduce(function (s, k) { return s + P().assign[k]; }, 0);
@@ -1071,6 +1111,23 @@
     }
     function onBarPick(key) {
       if ((state && state.ended) || handoverBusy) return;
+      if (amIOnlineGuest) {
+        if (myActionSeat() !== mySeat) return;
+        if (key === 'finish-assign') onlineCmd('ol_finish_assign', {});
+        else if (key === 'skip-assign') onlineCmd('ol_skip_assign', {});
+        else if (key === 'dec-skip') onlineCmd('ol_decision', { kind: 'skip' });
+        else if (key === 'choose-loc') {
+          var opts = [];
+          GATHER.forEach(function (g) { if (locMaxFor(0, g.id) > 0) opts.push({ key: g.id, label: g.icon + ' ' + g.name, sub: '每 ' + g.div + ' 点出 1' }); });
+          SPECIAL.forEach(function (sp) { if (locMaxFor(0, sp.id) > 0) opts.push({ key: sp.id, label: sp.icon + ' ' + sp.name, sub: '特殊地点' }); });
+          state.stacks.forEach(function (st, si) { if (st.length && locMaxFor(0, 'stack' + si) > 0) opts.push({ key: 'stack' + si, label: '🏠 建筑堆' + (si + 1), sub: st[0].name }); });
+          state.civSlots.forEach(function (s, ci) { if (s && locMaxFor(0, 'civ' + ci) > 0) opts.push({ key: 'civ' + ci, label: '📜 文明牌位' + (ci + 1), sub: s.card.cname || s.card.name }); });
+          if (!opts.length) return;
+          GameUI.choose({ title: '👷 选择派遣工人的地点', desc: '选一处放置 1 名工人（繁衍需 2 名）', options: opts })
+            .then(function (loc) { if (loc) onlineCmd('ol_adjust', { locId: loc, delta: loc === 'breed' ? 2 : 1 }); });
+        }
+        return;
+      }
       if (key === 'finish-assign') finishAssign();
       else if (key === 'skip-assign') { P().assign = {}; finishAssign(); }
       else if (key === 'dec-skip') skipDecision();
@@ -1102,41 +1159,49 @@
     }
     function bind(rootEl) {
       rootEl = rootEl || mount;
-      var inc = function (el) { return isGuest() ? guestAdjust(el, 1) : adjust(el, 1); };
-      var dec = function (el) { return isGuest() ? guestAdjust(el, -1) : adjust(el, -1); };
+      var canOnlineAct = function () { return !amIOnlineGuest || (state && !state.ended && myActionSeat() === mySeat); };
+      var actAdjust = function (locId, delta) {
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_adjust', { locId: locId, delta: delta }); return; }
+        if (isGuest()) guestAdjust(locId, delta); else adjust(locId, delta);
+      };
+      var inc = function (el) { actAdjust(el, 1); };
+      var dec = function (el) { actAdjust(el, -1); };
       rootEl.querySelectorAll('[data-inc]').forEach(function (el) { el.onclick = function () { inc(el.getAttribute('data-inc')); }; });
       rootEl.querySelectorAll('[data-dec]').forEach(function (el) { el.onclick = function () { dec(el.getAttribute('data-dec')); }; });
       rootEl.querySelectorAll('[data-sp]').forEach(function (el) { el.onclick = function () {
         var id = el.getAttribute('data-sp');
-        var need = id === 'breed' ? 2 : 1;
-        if (isGuest()) { guestAdjust(id, need); }
-        else adjust(id, need);
+        actAdjust(id, id === 'breed' ? 2 : 1);
       }; });
       rootEl.querySelectorAll('[data-civassign]').forEach(function (el) { el.onclick = function () {
-        var v = 'civ' + el.getAttribute('data-civassign');
-        if (isGuest()) guestAdjust(v, 1); else adjust(v, 1);
+        actAdjust('civ' + el.getAttribute('data-civassign'), 1);
       }; });
       rootEl.querySelectorAll('[data-stackassign]').forEach(function (el) { el.onclick = function () {
-        var v = 'stack' + el.getAttribute('data-stackassign');
-        if (isGuest()) guestAdjust(v, 1); else adjust(v, 1);
+        actAdjust('stack' + el.getAttribute('data-stackassign'), 1);
       }; });
-      var fa = rootEl.querySelector('[data-finish-assign]'); if (fa) fa.onclick = function () { finishAssign(); };
+      var fa = rootEl.querySelector('[data-finish-assign]'); if (fa) fa.onclick = function () {
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_finish_assign', {}); }
+        else finishAssign();
+      };
       var sa = rootEl.querySelector('[data-skip-assign]'); if (sa) sa.onclick = function () {
-        if (isGuest()) { net.onCommand('assign_skip', {}); P().assign = {}; render(); }
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_skip_assign', {}); }
+        else if (isGuest()) { net.onCommand('assign_skip', {}); P().assign = {}; render(); }
         else { P().assign = {}; finishAssign(); }
       };
       var db = rootEl.querySelector('[data-dec-buyb]'); if (db) db.onclick = function () {
         var si = +db.getAttribute('data-dec-buyb');
-        if (isGuest()) net.onCommand('decision', { kind: 'build', stack: si, any: null });
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_decision', { kind: 'build', stack: si, any: null }); }
+        else if (isGuest()) net.onCommand('decision', { kind: 'build', stack: si, any: null });
         else confirmBuyBuilding(si, null);
       };
       var dc = rootEl.querySelector('[data-dec-buyc]'); if (dc) dc.onclick = function () {
         var ci = +dc.getAttribute('data-dec-buyc');
-        if (isGuest()) net.onCommand('decision', { kind: 'civ', civ: ci });
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_decision', { kind: 'civ', civ: ci }); }
+        else if (isGuest()) net.onCommand('decision', { kind: 'civ', civ: ci });
         else confirmBuyCiv(ci);
       };
       var ds = rootEl.querySelector('[data-dec-skip]'); if (ds) ds.onclick = function () {
-        if (isGuest()) net.onCommand('decision', { kind: 'skip' });
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_decision', { kind: 'skip' }); }
+        else if (isGuest()) net.onCommand('decision', { kind: 'skip' });
         else skipDecision();
       };
       rootEl.querySelectorAll('[data-anydec]').forEach(function (el) { el.onclick = function () {
@@ -1153,13 +1218,15 @@
       }; });
       var da = rootEl.querySelector('[data-dec-buyany]'); if (da) da.onclick = function () {
         var si = +da.getAttribute('data-dec-buyany');
-        if (isGuest()) net.onCommand('decision', { kind: 'build', stack: si, any: clone(window.__saAny) });
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_decision', { kind: 'build', stack: si, any: clone(window.__saAny) }); }
+        else if (isGuest()) net.onCommand('decision', { kind: 'build', stack: si, any: clone(window.__saAny) });
         else confirmBuyBuilding(si, window.__saAny);
       };
       rootEl.querySelectorAll('[data-feed]').forEach(function (el) { el.onclick = function () {
         decisionErr = '';
         var mode = el.getAttribute('data-feed');
-        if (isGuest()) net.onCommand('decision', { kind: 'feed', mode: mode });
+        if (amIOnlineGuest) { if (canOnlineAct()) onlineCmd('ol_decision', { kind: 'feed', mode: mode }); }
+        else if (isGuest()) net.onCommand('decision', { kind: 'feed', mode: mode });
         else confirmFeed(mode);
       }; });
       var rs = rootEl.querySelector('[data-restart]'); if (rs) rs.onclick = function () { start(mountWrap); };
@@ -1192,7 +1259,22 @@
 
     /* ---------- 联机：房主接收访客指令 ---------- */
     function handleCommand(cmd) {
-      if (!isHost() || !state || !cmd) return;
+      if (!isNetHost() || !state || !cmd) return;
+      if (online) {
+        if (state.ended) return;
+        if (cmd.seat !== myActionSeat()) return;
+        if (cmd.t === 'ol_adjust') { adjust(cmd.locId, cmd.delta); render(); netEmit(); }
+        else if (cmd.t === 'ol_finish_assign') { finishAssign(); }
+        else if (cmd.t === 'ol_skip_assign') { P().assign = {}; finishAssign(); }
+        else if (cmd.t === 'ol_decision') {
+          if (cmd.kind === 'build') confirmBuyBuilding(cmd.stack, cmd.any || null);
+          else if (cmd.kind === 'civ') confirmBuyCiv(cmd.civ);
+          else if (cmd.kind === 'feed') confirmFeed(cmd.mode);
+          else skipDecision();
+          render(); netEmit();
+        }
+        return;
+      }
       var d = state.pendingDecision;
       if (cmd.t === 'assign_delta') {
         if (state.phase !== 'assign') return;
@@ -1244,7 +1326,7 @@
         if (typeof GameUI !== 'undefined') actionBar = GameUI.actionBar(mountWrap, onBarPick);
       } else { mount = null; actionBar = null; }
       state = makeState({ playerName: pname, net: config.net, local: local });
-      if (isGuest()) {
+      if (isGuest() || amIOnlineGuest) {
         // 访客等待房主发牌
         rootGuestWait();
         return;
@@ -1252,9 +1334,9 @@
       state.log = ['— 第 1 轮 · 派遣工人 —', '用 +/− 派遣工人，完成后点击「完成派遣」'];
       render();
       if (local) {
-        handoverBusy = true;
+        if (!online) handoverBusy = true;
         render();
-        GameUI.handover(state.players[0].name, GameUI.COLORS[0], '第一位玩家请接手，开始派遣工人').then(function () {
+        localHandover(state.players[0].name, GameUI.COLORS[0], '第一位玩家请接手，开始派遣工人').then(function () {
           handoverBusy = false;
           if (!state.ended) render();
         });

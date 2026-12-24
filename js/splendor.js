@@ -218,20 +218,28 @@
     const targetScore = opts.targetScore || 15;
     const playerName = opts.playerName || '你';
     const onEnd = typeof opts.onEnd === 'function' ? opts.onEnd : function () {};
-    // 联机模式：mySide='player' 房主 / 'ai' 访客。线路状态恒为房主视角。
+    // 联机模式：旧 2 人 mySide='player'/'ai'；新多人 net.online=true，mySide='host'/'guest'
     const net = opts.net && opts.net.enabled ? {
       enabled: true,
-      mySide: opts.net.mySide === 'ai' ? 'ai' : 'player',
+      online: !!opts.net.online,
+      mySide: opts.net.mySide === 'ai' ? 'ai' : (opts.net.mySide === 'guest' ? 'guest' : 'host'),
+      mySeat: typeof opts.net.mySeat === 'number' ? opts.net.mySeat : 0,
       oppName: opts.net.oppName || '对手',
       onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
+      onCommand: typeof opts.net.onCommand === 'function' ? opts.net.onCommand : function () {},
     } : null;
+    const online = !!(net && net.online);
+    const isGuest = !!(net && (net.mySide === 'ai' || net.mySide === 'guest'));
+    const isHost = !isGuest;
+    const mySeat = online ? net.mySeat : 0;
 
-    // 本地多人同屏模式：2~4 位真人轮流坐「当前行动者」席位
+    // 本地多人同屏 / 联机多人：2~4 位真人轮流坐「当前行动者」席位
     const local = opts.local && opts.local.count >= 2 ? {
       count: Math.min(4, opts.local.count),
       names: (opts.local.names || []).slice(0, 4),
       seat: 0,
       seats: [],
+      online: online,
     } : null;
     if (local) {
       while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
@@ -259,18 +267,25 @@
     function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
     function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
-    /** 导出到线路：guest 需把 player/ai 互换回房主视角 */
+    /** 导出到线路：旧 2 人 guest 互换 player/ai；新多人携带当前席位与私有座位快照 */
     function exportState() {
+      if (online && local) syncLocalSeat();
       const s = JSON.parse(JSON.stringify(state));
+      if (online && local) {
+        s._seat = local.seat;
+        s._seats = JSON.parse(JSON.stringify(local.seats));
+        return s;
+      }
       if (net && net.mySide === 'ai') {
         const t = s.player; s.player = s.ai; s.ai = t;
         s.turn = s.turn === 'player' ? 'ai' : 'player';
       }
       return s;
     }
-    /** 从线路导入：guest 需互换，使自己在 state.player */
+    /** 从线路导入 */
     function importState(raw) {
       const s = JSON.parse(JSON.stringify(raw));
+      if (online && local) return s;
       if (net && net.mySide === 'ai') {
         const t = s.player; s.player = s.ai; s.ai = t;
         s.turn = s.turn === 'player' ? 'ai' : 'player';
@@ -500,14 +515,17 @@
         state.turn = 'player';
         state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
         state.message = local.names[nextSeat] + ' 的回合';
-        render();
-        GameUI.handover(local.names[nextSeat], GameUI.COLORS[nextSeat], '下一位玩家请接手，其余人暂时回避屏幕').then(() => {
+        const goNext = () => {
           if (ended) return;
           local.seat = nextSeat;
           loadLocalSeat(nextSeat);
+          state._seat = local.seat;
           state.message = curName() + ' 的回合：取宝石 / 购买发展卡 / 预定发展卡';
           render();
-        });
+        };
+        if (online) { goNext(); return; }
+        render();
+        GameUI.handover(local.names[nextSeat], GameUI.COLORS[nextSeat], '下一位玩家请接手，其余人暂时回避屏幕').then(goNext);
         return;
       }
       if (net) {
@@ -569,29 +587,50 @@
       }, 300);
     }
 
-    /** 本地多人：按所有座位分数决出胜者 */
+    /** 本地多人 / 联机多人：按所有座位分数决出胜者 */
     function finishLocal() {
       if (ended) return;
       ended = true;
       syncLocalSeat();
       const ranked = local.seats.map((s, i) => ({ i: i, score: scoreOfSeat(s), name: local.names[i] }))
         .sort((a, b) => b.score - a.score);
-      const win = ranked[0].i === local.seat;
       state.message = '🏆 ' + ranked[0].name + ' 获胜！';
+      state._over = true;
       render();
+      notifyLocalEnd(ranked);
+    }
+    function notifyLocalEnd(ranked) {
+      const mine = ranked.find(r => r.i === mySeat) || ranked[0];
       later(function () {
-        onEnd({ win: win, playerScore: ranked[0].score, aiScore: ranked[1] ? ranked[1].score : 0,
-          playerName: ranked[0].name, moves: state.moves, targetScore: targetScore, local: true });
+        onEnd({
+          win: ranked[0].i === mySeat,
+          playerScore: mine.score,
+          aiScore: ranked[0] ? ranked[0].score : 0,
+          scoreText: ranked.map(r => r.name + ' ' + r.score).join(' · '),
+          playerName: mine.name, moves: state.moves, targetScore: targetScore, local: !online,
+        });
       }, 300);
     }
     function scoreOfSeat(s) {
       return s.cards.reduce((a, c) => a + (c.points || 0), 0) + s.nobles.reduce((a, n) => a + (n.points || 0), 0);
     }
 
-    /** 联机：接收对手广播的状态，镜像后渲染；若含结算标记则触发 onEnd */
+    /** 联机：接收房主广播的状态，渲染；若含结算标记则触发 onEnd */
     function applyState(raw) {
       if (!raw) return;
       state = importState(raw);
+      if (online && local) {
+        local.seat = typeof raw._seat === 'number' ? raw._seat : 0;
+        local.seats = raw._seats ? JSON.parse(JSON.stringify(raw._seats)) : [];
+        render();
+        if (state._over && !ended) {
+          ended = true;
+          const ranked = local.seats.map((s, i) => ({ i: i, score: scoreOfSeat(s), name: local.names[i] }))
+            .sort((a, b) => b.score - a.score);
+          notifyLocalEnd(ranked);
+        }
+        return;
+      }
       render();
       if (state._over && !ended) {
         ended = true;
@@ -664,6 +703,7 @@
     }
 
     function render() {
+      if (online && local) state._seat = local.seat;
       if (!root || !state) return;
       let contentEl = root.querySelector('.sg-root-content');
       if (!contentEl) { root.innerHTML = '<div class="sg-root-content"></div>'; contentEl = root.querySelector('.sg-root-content'); }
@@ -828,11 +868,16 @@
 
       bindEvents();
       updateActionBar();
+      if (online && isHost && state) net.onState(exportState());
     }
 
     /** 统一底部行动条点击分发 */
     function onBarPick(key) {
       if (ended || !state || state.turn !== 'player' || state.pending) return;
+      if (online && isGuest) { net.onCommand('__bar', { key: key }); return; }
+      handleBarPick(key);
+    }
+    function handleBarPick(key) {
       if (key === 'phase-take') {
         state.phase = 'take'; state.takeMode = null; state.takeSel = [];
         state.message = '点宝石选不同色（最多 3 种），再点已选色可改拿同色 2 枚（银行≥4）'; render();
@@ -851,7 +896,8 @@
     /** 统一底部行动条（参考 game.hullqin.cn 的操作手感） */
     function updateActionBar() {
       if (!actionBar) return;
-      const can = state && state.turn === 'player' && !ended && !state.pending;
+      const can = state && state.turn === 'player' && !ended && !state.pending &&
+        (!online || !isGuest || state._seat === mySeat);
       const ph = state ? state.phase : 'normal';
       const items = [
         { key: 'phase-take', icon: '💎', label: '取宝石', active: ph === 'take', disabled: !can },
@@ -878,6 +924,23 @@
         el.onclick = function () {
           if (ended) return;
           const act = el.getAttribute('data-act');
+          const attrs = {
+            'data-gem': el.getAttribute('data-gem'),
+            'data-tier': el.getAttribute('data-tier'),
+            'data-idx': el.getAttribute('data-idx'),
+          };
+          if (online && isGuest) {
+            if (!state || state._seat !== mySeat) return;
+            net.onCommand(act, attrs);
+            return;
+          }
+          handleClick(act, attrs);
+        };
+      });
+    }
+    function handleClick(act, attrs) {
+      if (!state || ended) return;
+      const el = { getAttribute: (k) => (attrs && attrs[k] != null ? attrs[k] : null) };
 
           // 二次确认：确认 / 取消（不需要轮到玩家也能点）
           if (act === 'confirm-yes') {
@@ -1009,8 +1072,14 @@
             if (state.phase !== 'discard' || state.discardLeft > 0) return;
             endTurn();
           }
-        };
-      });
+    }
+
+    /** 联机多人：房主执行访客命令 */
+    function handleCommand(cmd) {
+      if (!online || !isHost || !state || ended || !cmd) return;
+      if (state._seat !== cmd.seat) return;
+      if (cmd.t === '__bar') handleBarPick(cmd.key);
+      else handleClick(cmd.t, cmd);
     }
 
     return {
@@ -1023,10 +1092,10 @@
           mountEl.appendChild(root);
           if (typeof GameUI !== 'undefined') actionBar = GameUI.actionBar(mountEl, onBarPick);
         } else { root = null; actionBar = null; }
-        if (net && net.mySide === 'ai') {
+        if (isGuest) {
           // 访客：等待房主发牌，不自行创建随机初始状态
           state = null;
-          if (root) root.innerHTML = '<div class="net-wait">⏳ 等待房主发牌…</div>';
+          if (root) root.innerHTML = '<div class="net-wait">⏳ 等待房主开始对局…</div>';
           return;
         }
         state = newState();
@@ -1039,10 +1108,11 @@
         fillAllMarkets();
         state.message = curName() + ' 的回合：取宝石 / 购买发展卡 / 预定发展卡';
         render();
-        if (net) net.onState(exportState());
-        if (local) GameUI.handover(local.names[0], GameUI.COLORS[0], '第一位玩家请接手，开始本局').then(() => render());
+        if (net && !online) net.onState(exportState());
+        if (local && !online) GameUI.handover(local.names[0], GameUI.COLORS[0], '第一位玩家请接手，开始本局').then(() => render());
       },
       applyState: applyState,
+      handleCommand: handleCommand,
       destroy: function () { clearTimers(); ended = true; if (actionBar) { actionBar.destroy(); actionBar = null; } if (root && root.parentNode) root.parentNode.innerHTML = ''; root = null; },
     };
   }

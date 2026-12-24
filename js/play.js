@@ -27,10 +27,10 @@ const PP = {
 };
 
 const GAME_META = {
-  splendor: { title: '璀璨宝石', en: 'Splendor', logo: '💎', desc: '经典德式策略桌游 · 人机对战 · 先到 15 分获胜', name: '璀璨宝石' },
-  stoneage: { title: '石器时代', en: 'Stone Age', logo: '🗿', desc: '采集、建造与文明 · 人机对战 · 终局比总分', name: '石器时代' },
-  carcassonne: { title: '卡卡颂', en: 'Carcassonne', logo: '🏰', desc: '72 张原版地块拼图 · 人机对战 · 终局比总分', name: '卡卡颂' },
-  wingspan: { title: '展翅翱翔', en: 'Wingspan', logo: '🐦', desc: '鸟类收藏与引擎构筑 · 4 回合 26 步 · 终局比总分', name: '展翅翱翔' },
+  splendor: { title: '璀璨宝石', en: 'Splendor', logo: '💎', desc: '经典德式策略桌游 · 人机对战 · 先到 15 分获胜', name: '璀璨宝石', cap: 4 },
+  stoneage: { title: '石器时代', en: 'Stone Age', logo: '🗿', desc: '采集、建造与文明 · 人机对战 · 终局比总分', name: '石器时代', cap: 5 },
+  carcassonne: { title: '卡卡颂', en: 'Carcassonne', logo: '🏰', desc: '72 张原版地块拼图 · 人机对战 · 终局比总分', name: '卡卡颂', cap: 5 },
+  wingspan: { title: '展翅翱翔', en: 'Wingspan', logo: '🐦', desc: '鸟类收藏与引擎构筑 · 4 回合 26 步 · 终局比总分', name: '展翅翱翔', cap: 5 },
 };
 
 const LIGHTUP_RULES = `
@@ -77,22 +77,6 @@ function fmtDate(iso) {
   return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') +
     ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
 }
-function copyText(text, okMsg) {
-  const done = () => showToast(okMsg || '链接已复制，发给好友即可一起玩 🔗');
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-    } else fallbackCopy(text, done);
-  } catch (e) { fallbackCopy(text, done); }
-}
-function fallbackCopy(text, done) {
-  const ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); done(); } catch (e) { showToast('复制失败，请手动复制地址栏链接'); }
-  document.body.removeChild(ta);
-}
-
 /* ---------- 单项目排行榜（本地存储 + 成绩统计） ---------- */
 const SOLO_KEY = (size) => 'ph_solo_board_lightup_' + size;
 function soloRecords(size) {
@@ -468,7 +452,8 @@ async function onStandaloneGameEnd(result, gameName) {
   PP.teamId = params.get('team') || '';
   PP.size = Math.max(5, Math.min(10, parseInt(params.get('size'), 10) || 6));
   const localParam = parseInt(params.get('local'), 10);
-  if (localParam >= 2 && localParam <= 4) {
+  const localCap = (GAME_META[PP.game] || GAME_META.splendor).cap;
+  if (localParam >= 2 && localParam <= localCap) {
     PP.local = { count: localParam, names: Array.from({ length: localParam }, (_, i) => '玩家 ' + (i + 1)) };
   }
 
@@ -495,7 +480,7 @@ async function onStandaloneGameEnd(result, gameName) {
     };
     $('pgLocalBtn').onclick = async () => {
       const meta = GAME_META[PP.game] || GAME_META.splendor;
-      const cfg = await GameUI.setupLocal(meta.title);
+      const cfg = await GameUI.setupLocal(meta.title, meta.cap);
       if (!cfg) return;
       PP.local = cfg;
       updateGameUrl();

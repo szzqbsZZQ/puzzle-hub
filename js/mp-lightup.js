@@ -1,8 +1,8 @@
 /* ============================================================
  * 联机对战 · 点灯竞速（Akari Race）
- * 双方各自解同一道题，实时显示进度，先解开者获胜。
+ * 2~4 位玩家各自解同一道题，实时显示进度，先解开者获胜。
  * 依赖：akari.js（normalizeGrid/computeLit/validateSolution）、net.js
- * 暴露：window.MPLightup.createRace({ room, mount, me, oppName, puzzle, onEnd })
+ * 暴露：window.MPLightup.createRace({ room, mount, me, seats, oppName, puzzle, onEnd })
  * ============================================================ */
 (function (global) {
   'use strict';
@@ -16,10 +16,17 @@
     var mount = opts.mount;
     var me = opts.me || { id: 'me', name: '我' };
     var oppName = opts.oppName || '对手';
+    var seats = Array.isArray(opts.seats) ? opts.seats : [];
     var puzzle = opts.puzzle;
     var onEnd = typeof opts.onEnd === 'function' ? opts.onEnd : function () {};
     // 会话级身份：与 net.js 的 from 一致，同账号多标签也能正确区分
     var selfId = (room && room.sid) || String(me.id);
+    var rivals = {};   // sid -> { name, bulbs, ms, solved }
+    seats.forEach(function (s) {
+      if (s && s.sid && String(s.sid) !== String(selfId)) {
+        rivals[String(s.sid)] = { name: s.name || '对手', bulbs: 0, ms: 0, solved: false };
+      }
+    });
 
     var grid = normalizeGrid(puzzle.grid);
     var bulbs = new Set();
@@ -28,7 +35,6 @@
     var finished = false;
     var winner = null;           // { id, name, moves, ms }
     var startTime = Date.now();
-    var oppProgress = { bulbs: 0, ms: 0, solved: false };
     var progressTimer = null;
 
     function fmtTime(ms) {
@@ -63,10 +69,14 @@
     function draw() {
       var n = grid.length;
       var lit = computeLit(grid, bulbs);
+      var rivalList = Object.keys(rivals).map(function (k) { return rivals[k]; });
       var html = '<div class="lu-race-head">' +
         '<div class="lu-race-me"><span class="lu-race-avatar">😎</span><div><b>' + esc(me.name) + '</b><div class="lu-race-stat">灯泡 ' + bulbs.size + ' · 已照亮 ' + litCount() + '/' + whiteTotal() + ' · 用时 ' + fmtTime(myElapsed()) + '</div></div></div>' +
-        '<div class="lu-race-vs">VS</div>' +
-        '<div class="lu-race-opp"><span class="lu-race-avatar">👤</span><div><b>' + esc(oppName) + '</b><div class="lu-race-stat">灯泡 ' + oppProgress.bulbs + ' · 用时 ' + fmtTime(oppProgress.ms || 0) + (oppProgress.solved ? ' · ✅已解开' : '') + '</div></div></div>' +
+        (rivalList.length === 1 ? '<div class="lu-race-vs">VS</div>' : '') +
+        rivalList.map(function (rv, i) {
+          return '<div class="lu-race-opp"><span class="lu-race-avatar">' + (i === 0 ? '👤' : '🧑') + '</span><div><b>' + esc(rv.name || oppName) + '</b>' +
+            '<div class="lu-race-stat">灯泡 ' + (rv.bulbs || 0) + ' · 用时 ' + fmtTime(rv.ms || 0) + (rv.solved ? ' · ✅已解开' : '') + '</div></div></div>';
+        }).join('') +
         '</div>';
 
       html += '<div class="lu-board lu-race-board" style="grid-template-columns:repeat(' + n + ', 1fr)">';
@@ -165,14 +175,17 @@
       room.onMessage(function (env) {
         if (env.from === selfId) return;
         if (env.t === 'lu_progress') {
-          oppProgress = {
+          var sid = String(env.from);
+          if (!rivals[sid]) rivals[sid] = { name: env.fromName || oppName, bulbs: 0, ms: 0, solved: false };
+          rivals[sid] = {
+            name: rivals[sid].name || env.fromName || oppName,
             bulbs: (env.data && env.data.bulbs) || 0,
             ms: (env.data && (env.data.ms || env.data.moves)) || 0,
             solved: !!(env.data && env.data.solved),
           };
           draw();
         } else if (env.t === 'lu_solved') {
-          finish({
+          if (!finished) finish({
             id: String(env.data && env.data.id || env.from),
             name: env.data && env.data.name || oppName,
             moves: env.data && env.data.moves || 0,

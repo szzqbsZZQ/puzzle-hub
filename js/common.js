@@ -344,6 +344,23 @@ function initActionConfirm() {
   }, true);
 }
 
+/** 复制文本到剪贴板（全站通用） */
+function copyText(text, okMsg) {
+  const done = () => showToast(okMsg || '链接已复制，发给好友即可一起玩 🔗');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else fallbackCopy(text, done);
+  } catch (e) { fallbackCopy(text, done); }
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) { showToast('复制失败，请手动复制地址栏链接'); }
+  document.body.removeChild(ta);
+}
+
 /** 页面通用初始化 */
 async function initCommon() {
   initActionConfirm();

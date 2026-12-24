@@ -141,20 +141,40 @@
     </section>
 
     <section id="mpRoom" class="mp-room hidden">
-      <div class="mp-room-head panel">
-        <div class="mp-room-info">
-          <div class="mp-room-code-wrap"><span>房间码</span><strong id="mpRoomCode">------</strong><button class="btn btn-ghost btn-sm" id="mpCopyCode">📋 复制</button><button class="btn btn-primary btn-sm" id="mpCopyInvite">🔗 复制链接邀请好友</button></div>
-          <div class="mp-room-meta"><span id="mpRoomGame">游戏</span> · <span id="mpTransport">通道</span></div>
+      <div class="mp-mini-top">
+        <a href="index.html" class="btn btn-ghost btn-sm">← 返回主页</a>
+        <div class="mp-mini-top-title">
+          <div class="mp-mini-name"><span id="mpRoomLogo">💎</span> <span id="mpRoomGame">璀璨宝石</span></div>
+          <div class="mp-mini-code">房间号：<strong id="mpRoomCode">------</strong> · <span id="mpTransport">通道</span></div>
         </div>
-        <button class="btn btn-ghost btn-sm" id="mpLeaveBtn">← 离开房间</button>
+        <div class="mp-mini-top-right"><button class="btn btn-ghost btn-sm" id="mpCopyInvite">🔗 邀请好友</button></div>
       </div>
-      <div class="mp-players panel">
-        <div class="mp-player-slot" id="mpSlotHost"><div class="mp-player-avatar">👤</div><div class="mp-player-name">房主</div><div class="mp-player-role">等待加入…</div></div>
-        <div class="mp-vs">VS</div>
-        <div class="mp-player-slot" id="mpSlotGuest"><div class="mp-player-avatar">👤</div><div class="mp-player-name">访客</div><div class="mp-player-role">等待加入…</div></div>
+
+      <div class="mp-seat-stage" id="mpSeatStage">
+        <div class="mp-seat-stage-title" id="mpStageTitle">观战中</div>
+        <div class="mp-seat-stage-sub" id="mpStageSub">选择座位加入游戏</div>
+        <div class="mp-seats" id="mpSeats"></div>
+        <div class="mp-nick-row"><input id="mpRoomNick" maxlength="12" placeholder="新的名字"></div>
+        <div class="mp-nick-hint">加入游戏前，你可以修改名字 · <span id="mpMySeatHint">尚未入座</span></div>
+
+        <div class="mp-config-box" id="mpConfigBox">
+          <div class="mp-config-title">本局配置 <small id="mpConfigHint">房主可以修改</small></div>
+          <div class="mp-config-row"><span>人数</span><div class="mp-cap-opts" id="mpCapOpts"></div></div>
+          <div class="mp-config-row"><span>操作计时</span><button class="mp-switch" id="mpTimerSwitch" type="button" aria-label="操作计时"></button></div>
+          <div class="mp-config-row"><span>先手</span><span id="mpFirstPlayer">玩家 1 先手</span></div>
+        </div>
+
+        <div class="mp-start-row" id="mpStartRow"><button class="btn btn-primary" id="mpStartBtn" type="button">▶ 开始对战</button></div>
+        <div class="mp-room-subbar">
+          <button class="btn btn-ghost btn-sm" id="mpCopyCode">📋 复制房间码</button>
+          <button class="btn btn-ghost btn-sm" id="mpLeaveBtn">← 离开房间</button>
+        </div>
+        <div class="mp-status" id="mpStatus">等待好友加入房间…</div>
       </div>
-      <div class="mp-status" id="mpStatus">等待好友加入房间…</div>
-      <div class="mp-game-area panel" id="mpGameMount"><div class="empty-state">两位玩家都进入后即可开始对战</div></div>
+
+      <div class="mp-game-area panel hidden" id="mpGameArea">
+        <div id="mpGameMount"></div>
+      </div>
     </section>
   </main>
 

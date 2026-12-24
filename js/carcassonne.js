@@ -126,25 +126,30 @@
     const pname = opts.playerName || '你';
     const net = opts.net && opts.net.enabled ? {
       enabled: true,
+      online: !!opts.net.online,
       mySide: opts.net.mySide === 'guest' ? 'guest' : 'host',
+      mySeat: typeof opts.net.mySeat === 'number' ? opts.net.mySeat : 0,
       oppName: opts.net.oppName || '对手',
       hostName: opts.net.hostName || pname,
       guestName: opts.net.guestName || '对手',
       onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
       onCommand: typeof opts.net.onCommand === 'function' ? opts.net.onCommand : function () {},
     } : null;
+    const online = !!(net && net.online);
     const isHost = !net || net.mySide === 'host';
     const isGuest = !!(net && net.mySide === 'guest');
-    // 本地多人同屏：2~4 位真人轮流，无 AI
+    // 本地多人同屏 / 联机多人：2~5 位真人轮流，无 AI
     const local = opts.local && opts.local.count >= 2 ? {
-      count: Math.min(4, opts.local.count),
-      names: (opts.local.names || []).slice(0, 4),
+      count: Math.min(5, opts.local.count),
+      names: (opts.local.names || []).slice(0, 5),
+      online: online,
+      seat: online ? net.mySeat : 0,
     } : null;
     if (local) while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
     let handoverBusy = false;
     // 统一使用房主坐标系：players[0]=房主/单人玩家(绿)，players[1]=访客/AI(蓝)
-    const myIdx = isGuest ? 1 : 0;
-    const oppIdx = 1 - myIdx;
+    const myIdx = online ? net.mySeat : (isGuest ? 1 : 0);
+    const oppIdx = online ? (myIdx + 1) % Math.max(2, local ? local.count : 2) : 1 - myIdx;
 
     let state = null;
     let mount = null;
@@ -161,7 +166,7 @@
     function importState(raw) { return JSON.parse(JSON.stringify(raw)); }
     function myTurnLocal() {
       return !!state && !ended && !handoverBusy && state.phase !== 'ended' &&
-        (local ? true : state.turn === myIdx);
+        (online ? state.turn === myIdx : (local ? true : state.turn === myIdx));
     }
     function tileKeysArr() { return Object.keys(state.board); }
     function tileAt(x, y) { return state.board[key(x, y)] || null; }
@@ -613,7 +618,7 @@
       const count = local ? local.count : 2;
       const next = (state.turn + 1) % count;
       state.turn = next;
-      if (local) {
+      if (local && !online) {
         // 本地多人交接遮罩，防止上一位的棋盘被偷看
         handoverBusy = true;
         render();
@@ -730,14 +735,16 @@
       netEmit();
       if (local) {
         const ranked = state.players.slice().sort((a, b) => b.score - a.score);
+        const mine = state.players[myIdx] || state.players[0];
         later(function () {
           onEnd({
-            win: ranked[0] === state.players[0],
-            playerScore: ranked[0].score,
-            aiScore: ranked[1] ? ranked[1].score : 0,
-            playerName: ranked[0].name,
+            win: ranked[0] === mine,
+            playerScore: mine.score,
+            aiScore: ranked[0] ? ranked[0].score : 0,
+            scoreText: ranked.map(p => p.name + ' ' + p.score).join(' · '),
+            playerName: mine.name,
             tiles: state.placed,
-            local: true,
+            local: !online,
           });
         }, 400);
         return;
@@ -906,7 +913,8 @@
             : esc(me.name) + ' ' + me.score + ' : ' + opp.score + ' ' + esc(opp.name)) + '</div></div></div>';
       } else {
         handHtml = '<div class="ca-hand"><div class="ca-hand-info"><div class="ca-hand-name">' +
-          (local && handoverBusy ? '🔄 正在交接设备，请下一位玩家接手…' : '⏳ 等待 ' + esc(opp.name) + ' 行动…') +
+          (local && handoverBusy ? '🔄 正在交接设备，请下一位玩家接手…'
+            : (online ? '⏳ 等待 ' + esc(me.name) + ' 行动…' : '⏳ 等待 ' + esc(opp.name) + ' 行动…')) +
           '</div></div></div>';
       }
 
@@ -1015,7 +1023,9 @@
     /* ---------- 联机：房主执行访客指令 ---------- */
     function handleCommand(cmd) {
       if (!net || !isHost || !state || ended || !cmd) return;
-      if (state.turn !== 1) return;
+      if (online) {
+        if (cmd.seat !== state.turn) return;
+      } else if (state.turn !== 1) return;
       if (cmd.t === 'place' && state.phase === 'place') placeTile(cmd.x, cmd.y, cmd.rot);
       else if (cmd.t === 'meeple' && state.phase === 'meeple') placeMeeple(cmd.fid);
       else if (cmd.t === 'skip' && state.phase === 'meeple') skipMeeple();
@@ -1030,9 +1040,17 @@
       render();
       if (state.ended && !ended) {
         ended = true;
-        const me = state.players[myIdx].score, opp = state.players[oppIdx].score;
+        const ranked = state.players.slice().sort((a, b) => b.score - a.score);
+        const me = state.players[myIdx] ? state.players[myIdx].score : 0;
+        const opp = state.players[oppIdx] ? state.players[oppIdx].score : 0;
         later(function () {
-          onEnd({ win: me >= opp, playerScore: me, aiScore: opp, playerName: state.players[myIdx].name, tiles: state.placed });
+          onEnd({
+            win: online ? ranked[0] === state.players[myIdx] : me >= opp,
+            playerScore: me,
+            aiScore: online ? (ranked[0] ? ranked[0].score : 0) : opp,
+            scoreText: ranked.map(p => p.name + ' ' + p.score).join(' · '),
+            playerName: state.players[myIdx].name, tiles: state.placed,
+          });
         }, 300);
       }
     }
@@ -1065,7 +1083,7 @@
       state.placed = 1;
       log('起始牌已放置，' + state.players[0].name + ' 先手');
       beginTurn();
-      if (local) GameUI.handover(local.names[0], GameUI.COLORS[0], '第一位玩家请接手').then(() => render());
+      if (local && !online) GameUI.handover(local.names[0], GameUI.COLORS[0], '第一位玩家请接手').then(() => render());
     }
 
     function destroy() { clearTimers(); if (actionBar) { actionBar.destroy(); actionBar = null; } if (mountWrap) mountWrap.innerHTML = ''; }

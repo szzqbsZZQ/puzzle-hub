@@ -56,12 +56,15 @@ class NetRoom {
     } else {
       this._initBroadcastChannel();
     }
-    //  announce 自己 + 心跳
+    //  announce 自己 + 心跳（握手丢失时快速重发，避免房间一直显示「等待好友加入」）
     this._sendHello();
+    this._helloTimers = [350, 1000, 2200].map(ms => setTimeout(() => {
+      if (!this._closed) this._sendHello();
+    }, ms));
     this._pingTimer = setInterval(() => {
       this.send('ping', {});
       this._prunePeers();
-    }, 3000);
+    }, 2500);
     return this;
   }
 
@@ -101,7 +104,7 @@ class NetRoom {
         }
         resolve();
       };
-      const timer = setTimeout(() => finish(true), 12000);
+      const timer = setTimeout(() => finish(true), 5000);
       this._channel.subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           this._channel.track({
@@ -217,6 +220,8 @@ class NetRoom {
     this._closed = true;
     try { this.send('bye', {}); } catch (e) {}
     if (this._pingTimer) clearInterval(this._pingTimer);
+    (this._helloTimers || []).forEach(clearTimeout);
+    this._helloTimers = [];
     if (this._channel) {
       try { supabaseClient.removeChannel(this._channel); } catch (e) {}
     }

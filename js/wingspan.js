@@ -166,23 +166,27 @@
     const pname = opts.playerName || '你';
     const net = opts.net && opts.net.enabled ? {
       enabled: true,
+      online: !!opts.net.online,
       mySide: opts.net.mySide === 'guest' ? 'guest' : 'host',
+      mySeat: typeof opts.net.mySeat === 'number' ? opts.net.mySeat : 0,
       oppName: opts.net.oppName || '对手',
       hostName: opts.net.hostName || pname,
       guestName: opts.net.guestName || '对手',
       onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
       onCommand: typeof opts.net.onCommand === 'function' ? opts.net.onCommand : function () {},
     } : null;
+    const online = !!(net && net.online);
     const isHost = !net || net.mySide === 'host';
     const isGuest = !!(net && net.mySide === 'guest');
-    const myIdx = isGuest ? 1 : 0;
-    const oppIdx = 1 - myIdx;
-    // 本地多人同屏：2~4 位真人轮流，无 AI
+    const myIdx = online ? net.mySeat : (isGuest ? 1 : 0);
+    // 本地多人同屏 / 联机多人：2~5 位真人轮流，无 AI
     const local = opts.local && opts.local.count >= 2 ? {
-      count: Math.min(4, opts.local.count),
-      names: (opts.local.names || []).slice(0, 4),
+      count: Math.min(5, opts.local.count),
+      names: (opts.local.names || []).slice(0, 5),
+      online: online,
     } : null;
     if (local) while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
+    const oppIdx = local ? (myIdx + 1) % local.count : 1 - myIdx;
     let handoverBusy = false;
 
     let state = null, mount = null, mountWrap = null, actionBar = null, ended = false, timers = [];
@@ -193,13 +197,14 @@
     function importState(raw) { return clone(raw); }
     function myTurnLocal() {
       if (!state || ended || handoverBusy || state.phase === 'over') return false;
+      if (online) return state.turn === myIdx;
       // 本地多人同屏：所有玩家共用一台设备，交接完成后当前行动者（state.turn）即可操作
       if (local) return true;
       return state.phase === 'setup' || state.turn === myIdx;
     }
     function curIdx() { return local ? state.turn : myIdx; }
     function localHandover(subtitle) {
-      if (!local || !state) return;
+      if (online || !local || !state) return;
       const i = state.turn;
       handoverBusy = true;
       render();
@@ -649,11 +654,13 @@
       });
       if (local) {
         const ranked = state.players.slice().sort((a, b) => b.score - a.score || foodTotal(b.food) - foodTotal(a.food));
+        const mine = state.players[myIdx] || state.players[0];
         log('终局：' + ranked.map(p => p.name + ' ' + p.score).join(' / '));
         render(); netEmit();
-        later(() => onEnd({ win: ranked[0] === state.players[0], local: true,
-          playerScore: state.players[0].score, aiScore: Math.max.apply(null, state.players.slice(1).map(p => p.score)),
-          playerName: ranked[0].name, round: state.round, birds: allBirds(state.players[0]).length,
+        later(() => onEnd({ win: ranked[0] === mine, local: !online,
+          playerScore: mine.score, aiScore: ranked[0] ? ranked[0].score : 0,
+          scoreText: ranked.map(p => p.name + ' ' + p.score).join(' · '),
+          playerName: mine.name, round: state.round, birds: allBirds(mine).length,
           ranking: ranked.map(p => ({ name: p.name, score: p.score })) }), 400);
         return;
       }
@@ -993,7 +1000,8 @@
             (canSwapFood(me) ? '<button class="btn btn-ghost" data-act="swap">🔄 2 换 1 食物</button>' : '');
         } else {
           actionHtml = '<span class="ws-tip">' +
-            (local && handoverBusy ? '🔄 正在交接设备，请下一位玩家接手…' : '⏳ 等待 ' + esc(opp.name) + ' 行动…') +
+            (online ? '⏳ 等待 ' + esc(me.name) + ' 行动…'
+              : (local && handoverBusy ? '🔄 正在交接设备，请下一位玩家接手…' : '⏳ 等待 ' + esc(opp.name) + ' 行动…')) +
             '</span>';
         }
         actionHtml += '<span class="ws-tip">本回合剩余 ' + Math.max(0, limit - me.actionsUsed) + ' 次行动</span>';
@@ -1150,6 +1158,9 @@
       if (!state || ended || !myTurnLocal()) return false;
       data = data || {};
       if (isGuest) { net.onCommand(t, data); return true; }
+      return execAct(t, data);
+    }
+    function execAct(t, data) {
       const pi = curIdx();
       if (state.phase === 'setup') {
         const ok = setupAction(pi, t, data);
@@ -1227,6 +1238,11 @@
 
     function handleCommand(cmd) {
       if (!net || !isHost || !state || ended || !cmd) return;
+      if (online) {
+        if (cmd.seat !== state.turn) return;
+        execAct(cmd.t, cmd);
+        return;
+      }
       if (state.phase === 'setup') {
         // 开局设置阶段访客独立配置自己的留鸟弃食，不依赖 state.turn
         if (!setupAction(1, cmd.t, cmd)) return;
@@ -1255,6 +1271,15 @@
       render();
       if (state.ended && !ended) {
         ended = true;
+        if (online) {
+          const ranked = state.players.slice().sort((a, b) => b.score - a.score || foodTotal(b.food) - foodTotal(a.food));
+          const me = state.players[myIdx] || state.players[0];
+          later(() => onEnd({ win: ranked[0] === me, playerScore: me.score,
+            aiScore: ranked[0] ? ranked[0].score : 0,
+            scoreText: ranked.map(p => p.name + ' ' + p.score).join(' · '),
+            playerName: me.name, round: state.round }), 300);
+          return;
+        }
         const me = state.players[myIdx], opp = state.players[oppIdx];
         const win = me.score !== opp.score ? me.score > opp.score : foodTotal(me.food) >= foodTotal(opp.food);
         later(() => onEnd({ win: win, playerScore: me.score, aiScore: opp.score, playerName: me.name, round: state.round }), 300);
