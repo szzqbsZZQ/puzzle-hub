@@ -45,7 +45,7 @@
         <h1 id="ppTitle">点灯</h1>
         <div class="pp-sub" id="ppSub">LIGHTUP · LOGIC PUZZLE</div>
         <div class="pp-hero-actions">
-          <button class="btn btn-primary" id="ppRandomBtn">🎲 随机新题</button>
+          <button class="btn btn-primary" id="ppRandomBtn">🎲 一键生成新题</button>
           <button class="btn btn-ghost" id="ppCodeBtn">指定编号</button>
         </div>
       </div>
@@ -56,14 +56,9 @@
           <span id="ppSizeInfo">盘面 6×6</span>
           <span id="ppLitInfo">已点亮 0 / 0</span>
           <span id="ppTimerInfo">用时 00:00</span>
-          <label class="pp-size-select">盘面
-            <select id="ppSizeSelect">
-              <option value="5">5×5</option>
-              <option value="6" selected>6×6</option>
-              <option value="8">8×8</option>
-              <option value="10">10×10</option>
-            </select>
-          </label>
+          <label class="pp-size-select">宽 <input id="ppWidthInput" type="number" min="4" max="14" value="6" class="pp-size-input"></label>
+          <label class="pp-size-select">高 <input id="ppHeightInput" type="number" min="4" max="14" value="6" class="pp-size-input"></label>
+          <button class="btn btn-primary btn-sm" id="ppGenBtn">✨ 按尺寸生成</button>
         </span>
       </div>
 

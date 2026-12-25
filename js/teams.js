@@ -5,6 +5,7 @@
 
 let allTeams = [];
 let myTeams = [];
+let teamSearchCode = '';
 let splendorGame = null;
 let stoneageGame = null;
 let carcassonneGame = null;
@@ -99,27 +100,39 @@ async function loadTeams() {
 
 function renderTeams() {
   const list = $('teamsList');
-  $('teamCount').textContent = `共 ${allTeams.length} 个团队`;
-  if (!allTeams.length) {
-    list.innerHTML = `<div class="empty-state"><span class="empty-icon">👥</span>还没有团队，来创建第一个吧</div>`;
+  const uid = currentUser && currentUser.id;
+  const search = teamSearchCode.trim().toUpperCase();
+  const shown = search
+    ? allTeams.filter(t => (t.team_code || '').toUpperCase() === search)
+    : allTeams.filter(t => !t.is_hidden || t.creator_id === uid);
+  $('teamCount').textContent = search
+    ? `编号 ${search}：找到 ${shown.length} 个团队`
+    : `共 ${shown.length} 个团队`;
+  if (!shown.length) {
+    list.innerHTML = search
+      ? `<div class="empty-state"><span class="empty-icon">🔍</span>没有编号为 ${escapeHtml(search)} 的团队</div>`
+      : `<div class="empty-state"><span class="empty-icon">👥</span>还没有团队，来创建第一个吧</div>`;
     return;
   }
   const myIds = new Set(myTeams.map(t => t.id));
-  list.innerHTML = allTeams.map(t => {
+  list.innerHTML = shown.map(t => {
     const joined = myIds.has(t.id);
-    const isLeader = t.creator_id === (currentUser && currentUser.id);
+    const isLeader = t.creator_id === uid;
     return `
       <div class="item-card team-card">
         <div class="item-head">
           <span class="item-badge diff-easy">👥 ${t.member_count} 人</span>
-          ${joined ? '<span class="item-badge diff-medium">已加入</span>' : ''}
+          <span class="item-badge diff-medium">NO.${escapeHtml(t.team_code || '')}</span>
+          ${joined ? '<span class="item-badge diff-easy">已加入</span>' : ''}
           ${isLeader ? '<span class="item-badge diff-hard">队长</span>' : ''}
+          ${t.is_hidden ? '<span class="item-badge diff-hard">🙈 已隐藏</span>' : ''}
         </div>
         <div class="item-title">${escapeHtml(t.name)}</div>
         <div class="item-desc">${escapeHtml(t.description || '这个团队很神秘，还没有简介')}</div>
         <div class="item-foot">
           <span>${timeAgo(t.created_at)}创建</span>
           <span class="spacer"></span>
+          ${isLeader ? `<button class="btn btn-ghost btn-sm" data-hide="${t.id}">${t.is_hidden ? '👁 设为公开' : '🙈 隐藏团队'}</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-view="${t.id}">详情</button>
           ${joined
             ? `<button class="btn btn-primary btn-sm" data-battle="${t.id}">⚔️ 团队对战</button><button class="btn btn-ghost btn-sm" data-leave="${t.id}">退出</button>`
@@ -132,6 +145,21 @@ function renderTeams() {
   list.querySelectorAll('button[data-join]').forEach(b => b.onclick = () => doJoin(b.getAttribute('data-join')));
   list.querySelectorAll('button[data-leave]').forEach(b => b.onclick = () => doLeave(b.getAttribute('data-leave')));
   list.querySelectorAll('button[data-battle]').forEach(b => b.onclick = () => startTeamBattle(b.getAttribute('data-battle')));
+  list.querySelectorAll('button[data-hide]').forEach(b => b.onclick = () => doToggleHide(b.getAttribute('data-hide')));
+}
+
+/** 队长切换隐藏状态（隐藏后仅用 6 位编号可搜索） */
+async function doToggleHide(teamId) {
+  const t = allTeams.find(x => x.id === teamId);
+  if (!t) return;
+  if (t.creator_id !== (currentUser && currentUser.id)) { showToast('只有队长可以隐藏团队'); return; }
+  const nextHidden = !t.is_hidden;
+  if (!confirm(nextHidden ? '确定隐藏这个团队吗？隐藏后团队不会出现在列表中，他人仅能用团队编号搜索到。' : '确定将这个团队设为公开吗？')) return;
+  try {
+    await setTeamHidden(teamId, nextHidden, currentUser);
+    showToast(nextHidden ? '团队已隐藏，仅用编号 ' + (t.team_code || '') + ' 可搜索' : '团队已设为公开');
+    await loadTeams();
+  } catch (e) { showToast('设置失败：' + (e.message || e)); }
 }
 
 function renderMyTeams() {
@@ -151,10 +179,13 @@ function renderMyTeams() {
   }
   box.innerHTML = myTeams.map(t => `
     <div class="my-team-row" data-rank="${t.id}">
-      <div class="my-team-name">${escapeHtml(t.name)} ${t.role === 'leader' ? '👑' : ''}</div>
+      <div class="my-team-name">${escapeHtml(t.name)} ${t.role === 'leader' ? '👑' : ''}
+        <div class="my-team-code">编号 ${escapeHtml(t.team_code || '')}${t.is_hidden ? ' · 🙈 已隐藏' : ''}</div>
+      </div>
       <div class="my-team-actions">
         <button class="btn btn-primary btn-sm" data-battle="${t.id}">⚔️ 对战</button>
         <button class="btn btn-ghost btn-sm" data-gorank="${t.id}">看积分榜</button>
+        ${t.role === 'leader' ? `<button class="btn btn-ghost btn-sm" data-hide="${t.id}">${t.is_hidden ? '👁 公开' : '🙈 隐藏'}</button>` : ''}
       </div>
     </div>`).join('');
   box.querySelectorAll('button[data-battle]').forEach(b => b.onclick = () => startTeamBattle(b.getAttribute('data-battle')));
@@ -162,6 +193,7 @@ function renderMyTeams() {
     $('rankTeamSelect').value = b.getAttribute('data-gorank');
     window.__activateTeamTab('rank');
   });
+  box.querySelectorAll('button[data-hide]').forEach(b => b.onclick = () => doToggleHide(b.getAttribute('data-hide')));
 }
 
 async function doJoin(teamId) {
@@ -430,5 +462,13 @@ $('rankTeamSelect').addEventListener('change', renderHistory);
   currentUser = await getSession();
   initTabs();
   initGameSwitch();
+  const searchBtn = $('teamCodeSearchBtn');
+  const searchInput = $('teamCodeSearch');
+  if (searchBtn && searchInput) {
+    const doSearch = () => { teamSearchCode = searchInput.value.trim().toUpperCase(); renderTeams(); };
+    searchBtn.onclick = doSearch;
+    searchInput.oninput = doSearch;
+    searchInput.onkeydown = (e) => { if (e.key === 'Enter') doSearch(); };
+  }
   await loadTeams();
 })();

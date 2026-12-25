@@ -44,12 +44,12 @@
   /** 精确求解器：最多找 limit 个解，返回 {count, solutions, solution} */
   function countSolutions(grid, limit, rng) {
     limit = limit || 2;
-    const n = grid.length;
+    const R = grid.length, C = grid[0] ? grid[0].length : R;
     const idx = [];
     const cells = [];
-    for (let r = 0; r < n; r++) {
-      idx[r] = new Array(n).fill(-1);
-      for (let c = 0; c < n; c++) {
+    for (let r = 0; r < R; r++) {
+      idx[r] = new Array(C).fill(-1);
+      for (let c = 0; c < C; c++) {
         if (grid[r][c].type === 'white') {
           idx[r][c] = cells.length;
           cells.push({ r: r, c: c });
@@ -64,7 +64,7 @@
       const list = [i];
       for (const d of DIRS) {
         let rr = r + d[0], cc = c + d[1];
-        while (rr >= 0 && rr < n && cc >= 0 && cc < n && grid[rr][cc].type === 'white') {
+        while (rr >= 0 && rr < R && cc >= 0 && cc < C && grid[rr][cc].type === 'white') {
           list.push(idx[rr][cc]);
           rr += d[0]; cc += d[1];
         }
@@ -74,13 +74,13 @@
     // 数字黑格约束
     const nums = [];
     const cellNums = Array.from({ length: m }, () => []);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
+    for (let r = 0; r < R; r++) {
+      for (let c = 0; c < C; c++) {
         if (grid[r][c].type !== 'number') continue;
         const adj = [];
         for (const d of DIRS) {
           const rr = r + d[0], cc = c + d[1];
-          if (rr >= 0 && rr < n && cc >= 0 && cc < n && idx[rr][cc] >= 0) adj.push(idx[rr][cc]);
+          if (rr >= 0 && rr < R && cc >= 0 && cc < C && idx[rr][cc] >= 0) adj.push(idx[rr][cc]);
         }
         const ni = nums.length;
         nums.push({ adj: adj, val: grid[r][c].value });
@@ -168,20 +168,31 @@
     return v;
   }
 
-  /** 由种子生成唯一解 Akari 题；保证 code + size + difficulty 结果完全确定 */
-  function generateAkari(size, code, difficulty) {
-    size = Math.max(5, Math.min(12, Number(size) || 6));
+  /**
+   * 由种子生成唯一解 Akari 题；保证 code + 尺寸 + difficulty 结果完全确定
+   * 兼容两种调用：
+   *   generateAkari(size, code, difficulty)             // 方形
+   *   generateAkari(cols, rows, code, difficulty)       // 自由宽×高
+   */
+  function generateAkari(cols, rows, code, difficulty) {
+    if (typeof rows === 'string' || rows == null) {
+      difficulty = code;
+      code = rows;
+      rows = cols;
+    }
+    cols = Math.max(4, Math.min(14, Number(cols) || 6));
+    rows = Math.max(4, Math.min(14, Number(rows) || cols));
     difficulty = difficulty || 'normal';
-    const baseSeed = codeToSeed(String(code) + '|' + size + '|' + difficulty);
+    const baseSeed = codeToSeed(String(code) + '|' + cols + 'x' + rows + '|' + difficulty);
     const blackRate = { easy: 0.10, normal: 0.14, hard: 0.18 }[difficulty] || 0.14;
     const hideRate = { easy: 0.22, normal: 0.42, hard: 0.62 }[difficulty] || 0.42;
 
     for (let attempt = 0; attempt < 30; attempt++) {
       const rng = mulberry32((baseSeed + Math.imul(attempt + 1, 2654435761)) >>> 0);
       const grid = [];
-      for (let r = 0; r < size; r++) {
+      for (let r = 0; r < rows; r++) {
         const row = [];
-        for (let c = 0; c < size; c++) {
+        for (let c = 0; c < cols; c++) {
           row.push(rng() < blackRate ? { type: 'black' } : { type: 'white' });
         }
         grid.push(row);
@@ -192,8 +203,8 @@
       const bulbKeys = new Set(sol.map(p => p.r + ',' + p.c));
 
       // 黑格全部标为数字
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
           if (grid[r][c].type === 'black') {
             grid[r][c] = { type: 'number', value: adjacentBulbs(grid, r, c, bulbKeys) };
           }
@@ -222,8 +233,8 @@
 
       // 尝试把部分数字改回无数字黑格，保持唯一解（更贴近真实谜题）
       const candidates = [];
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
           if (grid[r][c].type === 'number') candidates.push({ r: r, c: c, v: grid[r][c].value });
         }
       }

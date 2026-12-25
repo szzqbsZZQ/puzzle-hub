@@ -17,7 +17,7 @@ let currentContentType = 'puzzles';
   $('adminPanel').classList.remove('hidden');
 
   // 主 Tab
-  const sections = { review: $('adminReview'), content: $('adminContent'), users: $('adminUsers') };
+  const sections = { review: $('adminReview'), content: $('adminContent'), teams: $('adminTeams'), users: $('adminUsers') };
   const openAdminTab = (key) => {
     if (!sections[key]) key = 'review';
     document.querySelectorAll('#adminPanel > .auth-tabs .auth-tab').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === key));
@@ -25,6 +25,7 @@ let currentContentType = 'puzzles';
     sections[key].classList.remove('hidden');
     if (key === 'review') loadReview();
     if (key === 'content') loadContent();
+    if (key === 'teams') loadTeamAdmin();
     if (key === 'users') loadUsers();
   };
   document.querySelectorAll('#adminPanel > .auth-tabs .auth-tab').forEach(btn => {
@@ -114,9 +115,44 @@ async function loadContent() {
         if (!confirm('确定删除这条内容？此操作不可恢复。')) return;
         b.disabled = true;
         try {
-          await adminDeleteContent(currentContentType, b.getAttribute('data-del'));
+          const id = b.getAttribute('data-del');
+          if (currentContentType === 'teams') await adminDeleteTeam(id);
+          else await adminDeleteContent(currentContentType, id);
           showToast('已删除');
           loadContent();
+        } catch (e) { showToast('删除失败：' + (e.message || e)); b.disabled = false; }
+      };
+    });
+  } catch (e) {
+    box.innerHTML = `<div class="empty-state">加载失败：${escapeHtml(e.message || e)}</div>`;
+  }
+}
+
+/** 加载团队管理列表（可删除团队） */
+async function loadTeamAdmin() {
+  const box = $('teamAdminList');
+  if (!box) return;
+  box.innerHTML = `<div class="loading">加载中…</div>`;
+  try {
+    const teams = await adminFetchContent('teams');
+    $('teamAdminCount').textContent = `共 ${teams.length} 个团队`;
+    if (!teams.length) { box.innerHTML = `<div class="empty-state">暂无团队</div>`; return; }
+    box.innerHTML = `<table class="rank-table"><thead><tr><th>团队名称</th><th>编号</th><th>人数</th><th>状态</th><th>操作</th></tr></thead><tbody>` +
+      teams.map(t => `<tr>
+        <td>${escapeHtml(t.name)}</td>
+        <td><code>${escapeHtml(t.team_code || '')}</code></td>
+        <td>${t.member_count || 0} 人</td>
+        <td>${t.is_hidden ? '<span class="item-badge diff-hard">已隐藏</span>' : '<span class="item-badge diff-easy">公开</span>'}</td>
+        <td><button class="btn btn-ghost btn-sm" data-delteam="${t.id}">🗑️ 删除团队</button></td>
+      </tr>`).join('') + `</tbody></table>`;
+    box.querySelectorAll('button[data-delteam]').forEach(b => {
+      b.onclick = async () => {
+        if (!confirm('确定删除这个团队？团队成员与积分记录将一并移除，不可恢复。')) return;
+        b.disabled = true;
+        try {
+          await adminDeleteTeam(b.getAttribute('data-delteam'));
+          showToast('团队已删除');
+          loadTeamAdmin();
         } catch (e) { showToast('删除失败：' + (e.message || e)); b.disabled = false; }
       };
     });

@@ -34,8 +34,8 @@ class NetRoom {
     this.code = String(code || '').toUpperCase().trim();
     this.user = user || { id: 'anon-' + Math.random().toString(36).slice(2), name: '玩家' };
     this.role = role || 'guest';
-    // 会话唯一 ID：同一账号在同一浏览器开多个标签时，也能区分彼此
-    this.sid = 'sid-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    // 稳定会话 ID：同一账号/游客在同一渠道重进同一房间时复用，刷新后仍能回到原座位
+    this.sid = stableRoomSid(this.code, this.user);
     this._helloReplied = {};
     this._msgHandlers = [];
     this._peerHandlers = [];
@@ -228,6 +228,21 @@ class NetRoom {
     if (this._bc) { try { this._bc.close(); } catch (e) {} }
     this._msgHandlers = [];
     this._peerHandlers = [];
+  }
+}
+
+/** 同一标签页/渠道的稳定 sid：刷新或断线重连后复用，回到原座位；不同标签页互不冲突 */
+function stableRoomSid(code, user) {
+  const uid = String((user && user.id) || 'anon');
+  const key = 'ph_mp_sid_' + String(code || '').toUpperCase() + '_' + uid;
+  try {
+    const old = sessionStorage.getItem(key);
+    if (old && old.length > 6) return old;
+    const sid = 'sid-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    sessionStorage.setItem(key, sid);
+    return sid;
+  } catch (e) {
+    return 'sid-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   }
 }
 

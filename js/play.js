@@ -7,6 +7,8 @@ const PP = {
   mode: 'puzzle',
   type: 'lightup',
   size: 6,
+  rows: 6,
+  cols: 6,
   code: '',
   number: null,
   grid: [],
@@ -52,7 +54,7 @@ const LIGHTUP_RULES = `
   </ul>
   <p><b>玩法与计分</b></p>
   <ul>
-    <li>可任选 <b>5×5 / 6×6 / 8×8 / 10×10</b> 盘面；点「随机新题」由程序<b>自动生成全新唯一解题目</b>，无需人工添加，每次都是新题。</li>
+    <li>可自由选择 <b>4–14 的宽 × 高</b>任意盘面（如 4×6、7×9、12×12）；点「一键生成新题」由程序<b>自动生成全新唯一解题目</b>，无需人工添加，每次都是新题。</li>
     <li>点「指定编号」可输入 6 位题目码（如 Q8RCQZ）复现同一道题，或输入 1–319 使用内置题库。</li>
     <li>本玩法<b>以用时计成绩，不统计步数</b>。完成或上传成绩后计入对应盘面大小的单项目排行榜，支持 Best / MO3 / AO5 / AO12 统计。</li>
     <li>点右上角 🔗 可一键复制邀请链接，好友打开即可挑战<b>同一道题</b>；点 🏆 查看排行榜。</li>
@@ -79,6 +81,7 @@ function fmtDate(iso) {
 }
 /* ---------- 单项目排行榜（本地存储 + 成绩统计） ---------- */
 const SOLO_KEY = (size) => 'ph_solo_board_lightup_' + size;
+function soloBoardKey(cols, rows) { return cols === rows ? String(cols) : cols + 'x' + rows; }
 function soloRecords(size) {
   try { return JSON.parse(localStorage.getItem(SOLO_KEY(size)) || '[]'); } catch (e) { return []; }
 }
@@ -90,13 +93,14 @@ function soloUid() {
 }
 function saveSoloRecord(ms, code) {
   if (!PP.solved && !ms) return;
-  const list = soloRecords(PP.size);
-  list.push({ uid: soloUid(), name: soloName(), ms: Math.round(ms), at: new Date().toISOString(), code: code || PP.code });
-  try { localStorage.setItem(SOLO_KEY(PP.size), JSON.stringify(list.slice(-800))); } catch (e) {}
+  const bkey = soloBoardKey(PP.cols, PP.rows);
+  const list = soloRecords(bkey);
+  list.push({ uid: soloUid(), name: soloName(), ms: Math.round(ms), at: new Date().toISOString(), code: code || PP.code, size: bkey });
+  try { localStorage.setItem(SOLO_KEY(bkey), JSON.stringify(list.slice(-800))); } catch (e) {}
   // 登录用户同步尝试写入 Supabase（表不存在时静默忽略）
   if (currentUser && !IS_DEMO_MODE && typeof supabaseClient !== 'undefined' && supabaseClient) {
     supabaseClient.from('solo_rank_records').insert({
-      user_id: currentUser.id, project: 'lightup', board_size: PP.size,
+      user_id: currentUser.id, project: 'lightup', board_size: bkey,
       duration_ms: Math.round(ms), code: code || PP.code,
     }).then(() => {}).catch(() => {});
   }
@@ -116,7 +120,7 @@ function statValue(msList, stat) {
 function renderSoloRank() {
   const rows = $('pprRows');
   if (!rows) return;
-  const all = soloRecords(PP.rankSize);
+  const all = soloRecords(PP.rankSize == null ? soloBoardKey(PP.cols, PP.rows) : PP.rankSize);
   const byUser = {};
   all.forEach(r => {
     const k = r.uid || r.name;
@@ -163,9 +167,11 @@ function loadFromBank(number) {
   return { code: 'L' + String(number).padStart(5, '0'), size: item.size, grid: item.grid, title: item.title, bankNumber: number };
 }
 
-function newPuzzle(code, size, number) {
+function newPuzzle(code, cols, number, rows) {
+  PP.cols = Math.max(4, Math.min(14, parseInt(cols, 10) || 6));
+  PP.rows = Math.max(4, Math.min(14, parseInt(rows || PP.rows, 10) || PP.cols));
+  PP.size = PP.cols;
   PP.code = code;
-  PP.size = size;
   PP.number = number || null;
   PP.solved = false;
   PP.bulbs = new Set();
@@ -180,21 +186,25 @@ function newPuzzle(code, size, number) {
   let data = null;
   if (number) data = loadFromBank(number);
   if (!data && code && !/^\d+$/.test(code)) {
-    const grid = AkariGen.generateAkari(size, code, 'normal');
-    if (grid) data = { code: code, size: size, grid: grid, title: '点灯 · ' + code, generated: true };
+    const grid = AkariGen.generateAkari(PP.cols, PP.rows, code, 'normal');
+    if (grid) data = { code: code, size: PP.cols, rows: PP.rows, cols: PP.cols, grid: grid, title: '点灯 · ' + code, generated: true };
   }
   if (!data) {
     // 兜底：生成新码
     code = AkariGen.randomCode();
-    const grid = AkariGen.generateAkari(size, code, 'normal');
-    data = { code: code, size: size, grid: grid, title: '点灯 · ' + code, generated: true };
+    const grid = AkariGen.generateAkari(PP.cols, PP.rows, code, 'normal');
+    data = { code: code, size: PP.cols, rows: PP.rows, cols: PP.cols, grid: grid, title: '点灯 · ' + code, generated: true };
   }
   PP.code = PP.number ? String(PP.number).padStart(6, '0') : data.code;
-  PP.size = data.size;
   PP.grid = normalizeGrid(data.grid);
+  PP.rows = PP.grid.length;
+  PP.cols = PP.grid[0] ? PP.grid[0].length : PP.rows;
+  PP.size = PP.cols;
   PP.puzzle = data;
-  $('ppSizeSelect').value = String(PP.size);
-  $('ppSizeInfo').textContent = '盘面 ' + PP.size + '×' + PP.size;
+  const wi = $('ppWidthInput'), hi = $('ppHeightInput');
+  if (wi) wi.value = String(PP.cols);
+  if (hi) hi.value = String(PP.rows);
+  $('ppSizeInfo').textContent = '盘面 ' + PP.cols + '×' + PP.rows;
   $('ppBoardLabel').textContent = '练习 · 点灯盘面 · 编号 ' + PP.code;
   $('ppDiffBadge').textContent = data.bankNumber ? '题库 #' + data.bankNumber : '自动生成';
   $('ppResult').innerHTML = '';
@@ -209,7 +219,8 @@ function updateUrl() {
   p.set('mode', 'puzzle'); p.set('type', PP.type);
   if (PP.number) p.set('number', String(PP.number));
   else p.set('code', PP.code);
-  p.set('size', String(PP.size));
+  p.set('size', String(PP.cols));
+  if (PP.rows !== PP.cols) p.set('height', String(PP.rows));
   try { history.replaceState(null, '', 'play.html?' + p.toString()); } catch (e) {}
 }
 
@@ -270,11 +281,11 @@ function removeBulb(key) {
 
 function drawBoard() {
   const box = $('ppBoard');
-  const n = PP.grid.length;
+  const R = PP.grid.length, C = PP.grid[0] ? PP.grid[0].length : R;
   const lit = computeLit(PP.grid, PP.bulbs);
-  let html = '<div class="lu-board pp-board" style="grid-template-columns:repeat(' + n + ', 1fr)">';
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
+  let html = '<div class="lu-board pp-board" style="grid-template-columns:repeat(' + C + ', 1fr)">';
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
       const cell = PP.grid[r][c];
       const key = r + ',' + c;
       if (cell.type === 'white') {
@@ -294,7 +305,7 @@ function drawBoard() {
   box.querySelectorAll('.lu-white').forEach(b => b.onclick = () => onCellClick(+b.getAttribute('data-r'), +b.getAttribute('data-c')));
 
   let white = 0, litCnt = 0;
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
     if (PP.grid[r][c].type === 'white') { white++; if (lit.has(r + ',' + c)) litCnt++; }
   }
   $('ppLitInfo').textContent = '已点亮 ' + litCnt + ' / ' + white;
@@ -317,7 +328,7 @@ function drawBoard() {
 }
 
 function checkAnswer() {
-  if (PP.solved) { newPuzzle(AkariGen.randomCode(), PP.size, null); showToast('新题已就绪 🎲'); return; }
+  if (PP.solved) { generateNewPuzzle(); return; }
   const res = validateSolution(PP.grid, PP.bulbs);
   const box = $('ppResult');
   if (!res.solved) {
@@ -329,10 +340,19 @@ function checkAnswer() {
   clearInterval(PP.timer);
   tickTimer();
   saveSoloRecord(PP.elapsedMs, PP.code);
-  box.innerHTML = `<div class="result-box result-ok" style="margin-top:14px">🎉 点亮成功！用时 <strong>${fmtPrecise(PP.elapsedMs)}</strong> · 已计入 ${PP.size}×${PP.size} 排行榜</div>
+  box.innerHTML = `<div class="result-box result-ok" style="margin-top:14px">🎉 点亮成功！用时 <strong>${fmtPrecise(PP.elapsedMs)}</strong> · 已计入 ${PP.cols}×${PP.rows} 排行榜</div>
     <div style="text-align:center;margin-top:10px"><button class="btn btn-primary btn-sm" id="ppNextBtn">🎲 下一题</button> <button class="btn btn-ghost btn-sm" id="ppShowRankBtn">🏆 看排行</button></div>`;
-  $('ppNextBtn').onclick = () => { newPuzzle(AkariGen.randomCode(), PP.size, null); showToast('新题已就绪 🎲'); };
+  $('ppNextBtn').onclick = () => generateNewPuzzle();
   $('ppShowRankBtn').onclick = () => openSoloRank();
+}
+
+/** 按当前宽高设置一键生成全新唯一解题目 */
+function generateNewPuzzle(quiet) {
+  const wi = $('ppWidthInput'), hi = $('ppHeightInput');
+  if (wi) PP.cols = Math.max(4, Math.min(14, parseInt(wi.value, 10) || PP.cols));
+  if (hi) PP.rows = Math.max(4, Math.min(14, parseInt(hi.value, 10) || PP.rows));
+  newPuzzle(AkariGen.randomCode(), PP.cols, null, PP.rows);
+  if (!quiet) showToast('已按 ' + PP.cols + '×' + PP.rows + ' 生成全新唯一解题目 🎲');
 }
 
 /* ---------- 弹窗 ---------- */
@@ -349,15 +369,35 @@ function openRules() {
 }
 function closeModal(id) { const el = $(id); if (el) el.classList.add('hidden'); }
 
+function rankSizeLabel(key) {
+  const s = String(key);
+  return s.indexOf('x') >= 0 ? s.replace('x', '×') : s + '×' + s;
+}
+function renderRankSizeTabs() {
+  const wrap = $('pprSizeTabs');
+  if (!wrap) return;
+  const keys = ['5', '6', '8', '10'];
+  const cur = soloBoardKey(PP.cols, PP.rows);
+  if (keys.indexOf(cur) < 0) keys.push(cur);
+  wrap.innerHTML = keys.map(k => '<button class="ppr-seg-btn ' + (k === PP.rankSize ? 'active' : '') + '" data-size="' + k + '">' + rankSizeLabel(k) + '</button>').join('');
+  wrap.querySelectorAll('.ppr-seg-btn').forEach(b => {
+    b.onclick = () => {
+      PP.rankSize = b.getAttribute('data-size');
+      renderRankSizeTabs();
+      $('pprStartBtn').textContent = '开始 ' + rankSizeLabel(PP.rankSize) + ' 挑战';
+      renderSoloRank();
+    };
+  });
+}
 function openSoloRank() {
-  PP.rankSize = PP.size;
-  document.querySelectorAll('#pprSizeTabs .ppr-seg-btn').forEach(b => b.classList.toggle('active', +b.getAttribute('data-size') === PP.rankSize));
+  PP.rankSize = soloBoardKey(PP.cols, PP.rows);
+  renderRankSizeTabs();
   const meName = soloName();
   $('pprName').textContent = currentUser ? meName : '未登录';
   $('pprSub').textContent = currentUser ? '已登录 · 成绩将计入榜单' : '游客也能挑战（仅本地保存）';
   $('pprLoginBtn').classList.toggle('hidden', !!currentUser);
   $('pprAvatar').textContent = (meName || '?').slice(0, 1);
-  $('pprStartBtn').textContent = '开始 ' + PP.rankSize + '×' + PP.rankSize + ' 挑战';
+  $('pprStartBtn').textContent = '开始 ' + rankSizeLabel(PP.rankSize) + ' 挑战';
   const stat = PP.rankStat;
   document.querySelectorAll('#pprStatTabs .ppr-seg-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-stat') === stat));
   $('ppRankModal').classList.remove('hidden');
@@ -374,11 +414,11 @@ function submitCode() {
   if (/^\d+$/.test(raw)) {
     const num = parseInt(raw, 10);
     if (num < 1 || num > 319) { showToast('题库编号为 1–319'); return; }
-    newPuzzle(null, PP.size, num);
+    newPuzzle(null, PP.cols, num, PP.cols);
     showToast('已加载题库编号 ' + num);
   } else {
     if (raw.length !== 6) { showToast('题目码为 6 位字母/数字'); return; }
-    newPuzzle(raw, PP.size, null);
+    newPuzzle(raw, PP.cols, null, PP.rows);
     showToast('已加载题目码 ' + raw);
   }
   closeModal('ppCodeModal');
@@ -450,7 +490,9 @@ async function onStandaloneGameEnd(result, gameName) {
   PP.type = params.get('type') || 'lightup';
   PP.game = params.get('game') || 'splendor';
   PP.teamId = params.get('team') || '';
-  PP.size = Math.max(5, Math.min(10, parseInt(params.get('size'), 10) || 6));
+  PP.cols = Math.max(4, Math.min(14, parseInt(params.get('size'), 10) || 6));
+  PP.rows = Math.max(4, Math.min(14, parseInt(params.get('height'), 10) || PP.cols));
+  PP.size = PP.cols;
   const localParam = parseInt(params.get('local'), 10);
   const localCap = (GAME_META[PP.game] || GAME_META.splendor).cap;
   if (localParam >= 2 && localParam <= localCap) {
@@ -508,25 +550,16 @@ async function onStandaloneGameEnd(result, gameName) {
 
   // 默认：谜题模式
   document.title = '点灯游戏 · 脑力大世界';
-  $('ppRandomBtn').onclick = () => { newPuzzle(AkariGen.randomCode(), PP.size, null); showToast('新题已就绪 🎲'); };
+  $('ppRandomBtn').onclick = () => generateNewPuzzle();
+  if ($('ppGenBtn')) $('ppGenBtn').onclick = () => generateNewPuzzle();
   $('ppCodeBtn').onclick = openCodeModal;
-  $('ppSizeSelect').onchange = (e) => {
-    PP.size = parseInt(e.target.value, 10);
-    newPuzzle(AkariGen.randomCode(), PP.size, null);
-    showToast('已切换到 ' + PP.size + '×' + PP.size + ' 盘面');
-  };
+  const wi = $('ppWidthInput'), hi = $('ppHeightInput');
+  if (wi) { wi.value = String(PP.cols); wi.onchange = () => generateNewPuzzle(); }
+  if (hi) { hi.value = String(PP.rows); hi.onchange = () => generateNewPuzzle(); }
   $('ppUndoBtn').onclick = undo;
   $('ppClearBtn').onclick = clearMarks;
   $('ppResetBtn').onclick = resetBoard;
   $('ppCheckBtn').onclick = checkAnswer;
-  document.querySelectorAll('#pprSizeTabs .ppr-seg-btn').forEach(b => {
-    b.onclick = () => {
-      PP.rankSize = parseInt(b.getAttribute('data-size'), 10);
-      document.querySelectorAll('#pprSizeTabs .ppr-seg-btn').forEach(x => x.classList.toggle('active', x === b));
-      $('pprStartBtn').textContent = '开始 ' + PP.rankSize + '×' + PP.rankSize + ' 挑战';
-      renderSoloRank();
-    };
-  });
   document.querySelectorAll('#pprStatTabs .ppr-seg-btn').forEach(b => {
     b.onclick = () => {
       PP.rankStat = b.getAttribute('data-stat');
@@ -535,10 +568,13 @@ async function onStandaloneGameEnd(result, gameName) {
     };
   });
   $('pprStartBtn').onclick = () => {
-    PP.size = PP.rankSize;
+    const key = String(PP.rankSize || soloBoardKey(PP.cols, PP.rows));
+    const parts = key.split('x');
+    PP.cols = Math.max(4, Math.min(14, parseInt(parts[0], 10) || 6));
+    PP.rows = Math.max(4, Math.min(14, parseInt(parts[1], 10) || PP.cols));
     closeModal('ppRankModal');
-    newPuzzle(AkariGen.randomCode(), PP.size, null);
-    showToast(PP.size + '×' + PP.size + ' 挑战开始，计时已启动 ⏱️');
+    newPuzzle(AkariGen.randomCode(), PP.cols, null, PP.rows);
+    showToast(PP.cols + '×' + PP.rows + ' 挑战开始，计时已启动 ⏱️');
   };
   $('pprUploadBtn').onclick = () => {
     if (!PP.solved) { showToast('请先完成当前题目，再上传成绩'); return; }
@@ -550,7 +586,7 @@ async function onStandaloneGameEnd(result, gameName) {
 
   const number = params.get('number');
   const code = params.get('code');
-  if (number) newPuzzle(null, PP.size, parseInt(number, 10) || 1);
-  else if (code) newPuzzle(code.toUpperCase(), PP.size, null);
-  else newPuzzle(AkariGen.randomCode(), PP.size, null);
+  if (number) newPuzzle(null, PP.cols, parseInt(number, 10) || 1, PP.cols);
+  else if (code) newPuzzle(code.toUpperCase(), PP.cols, null, PP.rows);
+  else newPuzzle(AkariGen.randomCode(), PP.cols, null, PP.rows);
 })();

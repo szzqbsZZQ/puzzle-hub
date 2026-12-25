@@ -138,12 +138,14 @@
     const online = !!(net && net.online);
     const isHost = !net || net.mySide === 'host';
     const isGuest = !!(net && net.mySide === 'guest');
-    // 本地多人同屏 / 联机多人：2~5 位真人轮流，无 AI
+    const spectator = !!(net && net.spectator);
+    // 本地多人同屏 / 联机多人：2~5 位玩家轮流，aiSeats 指定由 AI 托管的空席
     const local = opts.local && opts.local.count >= 2 ? {
       count: Math.min(5, opts.local.count),
       names: (opts.local.names || []).slice(0, 5),
       online: online,
       seat: online ? net.mySeat : 0,
+      aiSeats: (opts.local.aiSeats || []).slice(0, 5),
     } : null;
     if (local) while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
     let handoverBusy = false;
@@ -165,7 +167,7 @@
     function exportState() { return JSON.parse(JSON.stringify(state)); }
     function importState(raw) { return JSON.parse(JSON.stringify(raw)); }
     function myTurnLocal() {
-      return !!state && !ended && !handoverBusy && state.phase !== 'ended' &&
+      return !!state && !ended && !handoverBusy && !spectator && state.phase !== 'ended' &&
         (online ? state.turn === myIdx : (local ? true : state.turn === myIdx));
     }
     function tileKeysArr() { return Object.keys(state.board); }
@@ -566,7 +568,8 @@
       if (!drawTile()) return;
       render();
       netEmit();
-      if (!net && !local && state.turn === 1) later(aiTurn, 420);
+      if (local && local.aiSeats && local.aiSeats[state.turn]) later(() => aiTurn(state.turn), 420);
+      else if (!net && !local && state.turn === 1) later(aiTurn, 420);
     }
 
     function placeTile(x, y, rot) {
@@ -619,6 +622,8 @@
       const next = (state.turn + 1) % count;
       state.turn = next;
       if (local && !online) {
+        // AI 托管席位无需交接遮罩，直接抽牌并触发 AI 行动
+        if (local.aiSeats && local.aiSeats[next]) { beginTurn(); return; }
         // 本地多人交接遮罩，防止上一位的棋盘被偷看
         handoverBusy = true;
         render();
@@ -633,8 +638,9 @@
     }
 
     /* ---------- AI ---------- */
-    function aiTurn() {
-      if (ended || state.turn !== 1 || state.phase !== 'place') return;
+    function aiTurn(seat) {
+      seat = typeof seat === 'number' ? seat : 1;
+      if (ended || state.turn !== seat || state.phase !== 'place') return;
       // 评估每个合法放置点：优先完成可得分特征
       let best = null, bestScore = -1;
       state.validSpots.forEach(s => {
@@ -662,7 +668,7 @@
       const opts = state._meepleOpts || [];
       const feats = analyzeFeatures().features;
       let pick = null;
-      if (state.players[1].meeple > 0 && opts.length) {
+      if (state.players[seat].meeple > 0 && opts.length) {
         opts.forEach(o => {
           const f = feats[o.type][o.id];
           if (f && f.complete) pick = o.id;
@@ -994,6 +1000,7 @@
         render();
         return true;
       }
+      if (spectator) return false;
       if (isGuest) { net.onCommand(t, data); return true; }
       let ok = false;
       if (t === 'place' && state.phase === 'place') ok = placeTile(data.x, data.y, data.rot);

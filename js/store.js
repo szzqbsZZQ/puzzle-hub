@@ -18,6 +18,7 @@ const K = {
   PROFILES: 'ph_profiles',
   LIGHTUP: 'ph_lightup',
   LIGHTUP_ATTEMPTS: 'ph_lightup_attempts',
+  HIDDEN_TEAMS: 'ph_hidden_teams',
 };
 
 /* ---------- 本地存储工具 ---------- */
@@ -572,15 +573,16 @@ async function adminDeleteContent(table, id) {
 
 /** 管理员获取所有内容（含未审核） */
 async function adminFetchContent(table) {
-  const keyMap = { puzzles: K.PUZZLES, challenges: K.CHALLENGES, lightup_puzzles: K.LIGHTUP };
+  const keyMap = { puzzles: K.PUZZLES, challenges: K.CHALLENGES, lightup_puzzles: K.LIGHTUP, teams: K.TEAMS };
   if (IS_DEMO_MODE) {
     seedDemo();
-    return lsGet(keyMap[table], []).slice();
+    const rows = lsGet(keyMap[table], []).slice();
+    return table === 'teams' ? rows.map(withTeamMeta) : rows;
   }
   const { data, error } = await supabaseClient.from(table)
     .select('*').order('created_at', { ascending: false });
   if (error) throw error;
-  return data || [];
+  return table === 'teams' ? (data || []).map(withTeamMeta) : (data || []);
 }
 
 /* ============================================================
@@ -605,7 +607,32 @@ async function fetchUserNames(ids) {
   return map;
 }
 
-/** 团队列表（含成员数） */
+/* ---------- 团队编号与隐藏状态 ---------- */
+/** 由团队 id 生成稳定的 6 位编号（数据库未回填时的本地兜底） */
+function teamCodeOf(id) {
+  const s = String(id || 'TEAM');
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h = h >>> 0;
+  let out = '';
+  for (let i = 0; i < 6; i++) { out += chars[h % chars.length]; h = Math.floor(h / 32) + 7; }
+  return out;
+}
+function hiddenTeamMap() { return lsGet(K.HIDDEN_TEAMS, {}) || {}; }
+function setHiddenTeamLocal(id, hidden) {
+  const m = hiddenTeamMap();
+  if (hidden) m[String(id)] = true; else delete m[String(id)];
+  lsSet(K.HIDDEN_TEAMS, m);
+}
+function withTeamMeta(t) {
+  const m = hiddenTeamMap();
+  const code = t.team_code || teamCodeOf(t.id);
+  const hidden = !!m[String(t.id)] || !!t.is_hidden;
+  return { ...t, team_code: code, is_hidden: hidden };
+}
+
+/** 团队列表（含成员数、编号与隐藏状态） */
 async function fetchTeams() {
   if (IS_DEMO_MODE) {
     seedDemo();
@@ -625,14 +652,51 @@ async function fetchTeams() {
     }
     const teams = lsGet(K.TEAMS, []);
     const members = lsGet(K.MEMBERS, []);
-    return teams.map(t => ({ ...t, member_count: members.filter(m => m.team_id === t.id).length }));
+    return teams.map(t => ({ ...withTeamMeta(t), member_count: members.filter(m => m.team_id === t.id).length }));
   }
-  const { data, error } = await supabaseClient.from('teams')
-    .select('id, name, description, creator_id, created_at').order('created_at', { ascending: false });
+  let { data, error } = await supabaseClient.from('teams')
+    .select('id, name, description, creator_id, created_at, is_hidden, team_code').order('created_at', { ascending: false });
+  if (error && error.code === '42703') {
+    const fb = await supabaseClient.from('teams')
+      .select('id, name, description, creator_id, created_at').order('created_at', { ascending: false });
+    data = fb.data; error = fb.error;
+  }
   if (error) throw error;
   const { data: mems } = await supabaseClient.from('team_members').select('team_id, user_id');
   const countMap = {}; (mems || []).forEach(m => { countMap[m.team_id] = (countMap[m.team_id] || 0) + 1; });
-  return (data || []).map(t => ({ ...t, member_count: countMap[t.id] || 0 }));
+  return (data || []).map(t => ({ ...withTeamMeta(t), member_count: countMap[t.id] || 0 }));
+}
+
+/** 用 6 位团队编号精确查找团队（可搜到隐藏团队） */
+async function fetchTeamByCode(code) {
+  const all = await fetchTeams();
+  const c = String(code || '').trim().toUpperCase();
+  if (!c) return null;
+  return all.find(t => (t.team_code || '').toUpperCase() === c) || null;
+}
+
+/** 队长切换团队隐藏状态 */
+async function setTeamHidden(teamId, hidden, user) {
+  hidden = !!hidden;
+  setHiddenTeamLocal(teamId, hidden);
+  if (IS_DEMO_MODE) return;
+  const { error } = await supabaseClient.from('teams').update({ is_hidden: hidden }).eq('id', teamId);
+  if (error && error.code !== '42703') throw error;
+}
+
+/** 管理员删除团队（含成员/积分/对局关联由外键级联处理） */
+async function adminDeleteTeam(teamId) {
+  if (IS_DEMO_MODE) {
+    lsSet(K.TEAMS, lsGet(K.TEAMS, []).filter(t => t.id !== teamId));
+    lsSet(K.MEMBERS, lsGet(K.MEMBERS, []).filter(m => m.team_id !== teamId));
+    lsSet(K.POINTS, lsGet(K.POINTS, []).filter(p => p.team_id !== teamId));
+    lsSet(K.SESSIONS, lsGet(K.SESSIONS, []).filter(s => s.team_id !== teamId));
+    setHiddenTeamLocal(teamId, false);
+    return;
+  }
+  const { error } = await supabaseClient.from('teams').delete().eq('id', teamId);
+  if (error) throw error;
+  setHiddenTeamLocal(teamId, false);
 }
 
 /** 创建团队（创建者自动成为 leader） */
@@ -642,20 +706,26 @@ async function createTeam(name, description, user) {
   if (name.length > 30) throw new Error('团队名称最多 30 个字');
   if (IS_DEMO_MODE) {
     seedDemo();
-    const t = { id: 't' + Date.now(), name, description: description || '', creator_id: user.id, created_at: new Date().toISOString() };
+    const id = 't' + Date.now();
+    const t = { id, name, description: description || '', creator_id: user.id, created_at: new Date().toISOString(), is_hidden: false, team_code: teamCodeOf(id) };
     const teams = lsGet(K.TEAMS, []); teams.unshift(t); lsSet(K.TEAMS, teams);
     const members = lsGet(K.MEMBERS, []);
     members.push({ id: 'm' + Date.now(), team_id: t.id, user_id: user.id, role: 'leader' });
     lsSet(K.MEMBERS, members);
     return t;
   }
-  const { data: team, error } = await supabaseClient.from('teams')
+  let { data: team, error } = await supabaseClient.from('teams')
     .insert({ name, description: description || '', creator_id: user.id }).select().single();
+  if (error && error.code === '42703') {
+    const fb = await supabaseClient.from('teams')
+      .insert({ name, description: description || '', creator_id: user.id }).select().single();
+    team = fb.data; error = fb.error;
+  }
   if (error) throw error;
   const { error: e2 } = await supabaseClient.from('team_members')
     .insert({ team_id: team.id, user_id: user.id, role: 'leader' });
   if (e2) throw e2;
-  return team;
+  return withTeamMeta(team);
 }
 
 /** 加入团队 */
@@ -689,14 +759,18 @@ async function fetchMyTeams(userId) {
   if (IS_DEMO_MODE) {
     const members = lsGet(K.MEMBERS, []).filter(m => m.user_id === userId);
     const teams = lsGet(K.TEAMS, []);
-    return members.map(m => ({ ...teams.find(t => t.id === m.team_id), role: m.role })).filter(t => t.id);
+    return members.map(m => ({ ...withTeamMeta(teams.find(t => t.id === m.team_id) || {}), role: m.role })).filter(t => t.id);
   }
   const { data } = await supabaseClient.from('team_members').select('team_id, role').eq('user_id', userId);
   if (!data || !data.length) return [];
   const ids = data.map(m => m.team_id);
-  const { data: teams } = await supabaseClient.from('teams').select('id, name, description').in('id', ids);
+  let { data: teams, error } = await supabaseClient.from('teams').select('id, name, description, is_hidden, team_code').in('id', ids);
+  if (error && error.code === '42703') {
+    const fb = await supabaseClient.from('teams').select('id, name, description').in('id', ids);
+    teams = fb.data;
+  }
   const roleMap = {}; data.forEach(m => roleMap[m.team_id] = m.role);
-  return (teams || []).map(t => ({ ...t, role: roleMap[t.id] }));
+  return (teams || []).map(t => ({ ...withTeamMeta(t), role: roleMap[t.id] }));
 }
 
 /** 团队成员（含昵称） */

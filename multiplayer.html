@@ -30,55 +30,80 @@
 
   <main class="container">
     <div class="page-head">
-      <div><h1>🌐 联机对战</h1><p>创建房间，邀请好友实时对战桌游与点灯</p></div>
+      <div><h1>🌐 联机对战</h1><p>挑选一款桌游，创建房间或加入好友，实时对战与观战</p></div>
     </div>
 
     <!-- 大厅 -->
     <section id="mpLobby" class="mp-lobby">
-      <div class="mp-hero panel">
-        <div class="mp-hero-icon">⚔️</div>
-        <h2>和朋友来一局</h2>
-        <p>选择游戏创建房间，把房间码发给好友，即可实时对战。无需注册也能玩，登录后成绩可计入排行榜。</p>
-      </div>
-
-      <div class="mp-lobby-grid">
-        <!-- 创建房间 -->
-        <div class="panel mp-card">
-          <div class="panel-title">➕ 创建房间</div>
-          <div class="form-row"><label>选择游戏</label>
-            <select id="mpGameSelect">
-              <option value="splendor">💎 璀璨宝石（先到 15 分）</option>
-              <option value="stoneage">🗿 石器时代（终局比总分）</option>
-              <option value="carcassonne">🏰 卡卡颂（72张原版地块）</option>
-              <option value="wingspan">🐦 展翅翱翔（鸟类引擎构筑）</option>
-              <option value="lightup">💡 点灯竞速（谁先解开谁赢）</option>
-            </select>
+      <!-- 第一步：挑选桌游 -->
+      <div id="mpPicker" class="mp-picker">
+        <div class="mp-picker-head">
+          <div>
+            <h2>挑选一款桌游</h2>
+            <p class="mp-picker-sub">共 <span id="mpTotalCount">18</span> 款即开即玩 · 当前显示 <span id="mpShownCount">19</span> 款</p>
           </div>
-          <div class="form-row"><label>你的昵称</label><input id="mpCreateName" maxlength="16" placeholder="选填，默认用账号昵称"></div>
-          <div class="form-row" id="mpLightupLevelRow" style="display:none"><label>点灯题目</label>
-            <select id="mpLightupLevel"></select>
-          </div>
-          <div class="form-foot">
-            <span class="char-count" id="mpCreateHint">创建后把房间码发给好友</span>
-            <button class="btn btn-primary" id="mpCreateBtn">创建房间</button>
+          <div class="mp-picker-tools">
+            <div class="mp-cat-tabs" id="mpCatTabs">
+              <button class="mp-cat-btn active" data-cat="全部">全部</button>
+              <button class="mp-cat-btn" data-cat="聚会">聚会</button>
+              <button class="mp-cat-btn" data-cat="美式">美式</button>
+              <button class="mp-cat-btn" data-cat="合作">合作</button>
+              <button class="mp-cat-btn" data-cat="德式">德式</button>
+              <button class="mp-cat-btn" data-cat="卡牌">卡牌</button>
+            </div>
+            <label class="mp-search-box"><span>🔍</span><input id="mpGameSearch" placeholder="搜索桌游名称..." autocomplete="off"></label>
           </div>
         </div>
-
-        <!-- 加入房间 -->
-        <div class="panel mp-card">
-          <div class="panel-title">🚪 加入房间</div>
-          <div class="form-row"><label>房间码</label><input id="mpJoinCode" maxlength="6" placeholder="输入 6 位房间码" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"></div>
-          <div class="form-row"><label>你的昵称</label><input id="mpJoinName" maxlength="16" placeholder="选填，默认用账号昵称"></div>
-          <div class="form-foot">
-            <span class="char-count">输入好友分享的房间码</span>
-            <button class="btn btn-primary" id="mpJoinBtn">加入房间</button>
-          </div>
+        <div class="mp-game-grid" id="mpGameGrid"></div>
+        <div class="mp-tip panel">
+          <span class="mp-tip-icon">💡</span>
+          <div><b>联机说明</b><p>点击桌游卡片后再创建或加入房间。玩家进入房间后刷新或关闭页面，可凭房间码重新回到原座位；满员时也能进入房间观战。房间连续 6 小时无人操作会自动刷新。</p></div>
         </div>
       </div>
 
-      <div class="mp-tip panel">
-        <span class="mp-tip-icon">💡</span>
-        <div><b>联机说明</b><p>同一 WiFi 下或任意网络均可对战。若你还没配置 Supabase Realtime，也可用同一浏览器的两个标签页打开本页面测试（演示模式）。对战过程中请保持页面打开。</p></div>
+      <!-- 第二步：创建 / 加入房间 -->
+      <div id="mpRoomSetup" class="mp-setup hidden">
+        <button class="btn btn-ghost btn-sm mp-back-picker" id="mpBackPicker">← 换一款桌游</button>
+        <div class="mp-chosen-banner panel" id="mpChosenBanner">
+          <div class="mp-chosen-cover" id="mpChosenCover">💎</div>
+          <div>
+            <div class="mp-chosen-title" id="mpChosenTitle">璀璨宝石</div>
+            <div class="mp-chosen-sub" id="mpChosenSub">2–4 人 · 德式 · 策略</div>
+          </div>
+        </div>
+
+        <div class="mp-lobby-grid">
+          <!-- 创建房间 -->
+          <div class="panel mp-card">
+            <div class="panel-title">➕ 创建房间</div>
+            <div class="form-row"><label>游戏</label><div class="mp-chosen-inline" id="mpCreateGameName">💎 璀璨宝石</div></div>
+            <div class="form-row"><label>你的昵称</label><input id="mpCreateName" maxlength="16" placeholder="选填，默认用账号昵称"></div>
+            <div class="form-row" id="mpLightupLevelRow" style="display:none"><label>点灯题目</label>
+              <select id="mpLightupLevel"></select>
+            </div>
+            <div class="form-foot">
+              <span class="char-count" id="mpCreateHint">创建后把房间码发给好友</span>
+              <button class="btn btn-primary" id="mpCreateBtn">创建房间</button>
+            </div>
+          </div>
+
+          <!-- 加入房间 -->
+          <div class="panel mp-card">
+            <div class="panel-title">🚪 加入房间</div>
+            <div class="form-row"><label>房间码</label><input id="mpJoinCode" maxlength="6" placeholder="输入 6 位房间码" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"></div>
+            <div class="form-row"><label>你的昵称</label><input id="mpJoinName" maxlength="16" placeholder="选填，默认用账号昵称"></div>
+            <div class="form-foot">
+              <span class="char-count">输入好友分享的房间码，也可观战</span>
+              <button class="btn btn-primary" id="mpJoinBtn">加入房间</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="mp-recent-panel panel" id="mpRecentPanel" style="display:none">
+        <div class="panel-title">🕘 最近进入的房间</div>
+        <div id="mpRecentRoom"></div>
       </div>
     </section>
 
@@ -94,6 +119,7 @@
       </div>
 
       <div class="mp-seat-stage" id="mpSeatStage">
+        <div class="mp-spectator-banner hidden" id="mpSpectatorBanner">👀 当前为观战模式 · 玩家满员或有空位时，点击空位即可入座参战</div>
         <div class="mp-seat-stage-title" id="mpStageTitle">观战中</div>
         <div class="mp-seat-stage-sub" id="mpStageSub">选择座位加入游戏</div>
         <div class="mp-seats" id="mpSeats"></div>
@@ -116,6 +142,7 @@
       </div>
 
       <div class="mp-game-area panel hidden" id="mpGameArea">
+        <div class="mp-spectator-live hidden" id="mpSpectatorLive">👀 你正在观战本局对战 · 等待房主开始或随时点击空位入座</div>
         <div id="mpGameMount"></div>
       </div>
     </section>

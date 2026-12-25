@@ -62,7 +62,11 @@
 
           <div class="section-head">
             <h2>所有团队</h2>
-            <span class="idea-count" id="teamCount"></span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span class="idea-count" id="teamCount"></span>
+              <input id="teamCodeSearch" class="team-code-search" maxlength="6" placeholder="输入 6 位团队编号搜索（含隐藏团队）" style="text-transform:uppercase;letter-spacing:2px">
+              <button class="btn btn-ghost btn-sm" id="teamCodeSearchBtn">🔍 编号搜索</button>
+            </div>
           </div>
           <div id="teamsList" class="grid-2"><div class="loading">加载中…</div></div>
         </div>

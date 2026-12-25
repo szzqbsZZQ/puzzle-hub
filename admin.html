@@ -44,6 +44,7 @@
       <div class="auth-tabs" style="margin-bottom:24px">
         <button class="auth-tab active" data-tab="review">内容审核</button>
         <button class="auth-tab" data-tab="content">内容管理</button>
+        <button class="auth-tab" data-tab="teams">团队管理</button>
         <button class="auth-tab" data-tab="users">用户管理</button>
       </div>
 
@@ -63,8 +64,17 @@
             <button class="auth-tab active" data-ctype="puzzles">谜题</button>
             <button class="auth-tab" data-ctype="challenges">脑力题目</button>
             <button class="auth-tab" data-ctype="lightup_puzzles">点灯关卡</button>
+            <button class="auth-tab" data-ctype="teams">团队</button>
           </div>
           <div id="contentList"><div class="loading">加载中…</div></div>
+        </div>
+      </section>
+
+      <!-- 团队管理 -->
+      <section id="adminTeams" class="admin-section hidden">
+        <div class="panel">
+          <div class="panel-title">👥 团队列表 <span id="teamAdminCount" class="idea-count" style="margin-left:auto"></span></div>
+          <div id="teamAdminList"><div class="loading">加载中…</div></div>
         </div>
       </section>
 

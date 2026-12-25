@@ -18,14 +18,14 @@ function normalizeGrid(grid) {
 
 /** 计算被照亮的白格集合 */
 function computeLit(grid, bulbs) {
-  const n = grid.length;
+  const R = grid.length, C = grid[0] ? grid[0].length : R;
   const lit = new Set();
   for (const key of bulbs) {
     const [r, c] = key.split(',').map(Number);
     const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
     for (const [dr, dc] of dirs) {
       let rr = r + dr, cc = c + dc;
-      while (rr >= 0 && rr < n && cc >= 0 && cc < n) {
+      while (rr >= 0 && rr < R && cc >= 0 && cc < C) {
         const cell = grid[rr][cc];
         if (cell.type !== 'white') break; // 黑格阻挡
         lit.add(rr + ',' + cc);
@@ -40,14 +40,14 @@ function computeLit(grid, bulbs) {
 
 /** 验证解：返回 {solved, reasons[]} */
 function validateSolution(grid, bulbs) {
-  const n = grid.length;
+  const R = grid.length, C = grid[0] ? grid[0].length : R;
   const reasons = [];
   // 1. 灯泡不能互相照到
   for (const key of bulbs) {
     const [r, c] = key.split(',').map(Number);
     for (const [dr, dc] of [[0,1],[0,-1],[1,0],[-1,0]]) {
       let rr = r + dr, cc = c + dc;
-      while (rr >= 0 && rr < n && cc >= 0 && cc < n) {
+      while (rr >= 0 && rr < R && cc >= 0 && cc < C) {
         const cell = grid[rr][cc];
         if (cell.type !== 'white') break;
         if (bulbs.has(rr + ',' + cc)) { reasons.push('有灯泡互相照到了'); return { solved: false, reasons }; }
@@ -56,8 +56,8 @@ function validateSolution(grid, bulbs) {
     }
   }
   // 2. 数字黑格周围的灯泡数 == 数字
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
       const cell = grid[r][c];
       if (cell.type === 'number') {
         let cnt = 0;
@@ -74,8 +74,8 @@ function validateSolution(grid, bulbs) {
   // 3. 所有白格必须被照亮
   const lit = computeLit(grid, bulbs);
   let unlit = 0;
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
       if (grid[r][c].type === 'white' && !lit.has(r + ',' + c)) unlit++;
     }
   }

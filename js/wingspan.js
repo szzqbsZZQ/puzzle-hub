@@ -178,12 +178,14 @@
     const online = !!(net && net.online);
     const isHost = !net || net.mySide === 'host';
     const isGuest = !!(net && net.mySide === 'guest');
+    const spectator = !!(net && net.spectator);
     const myIdx = online ? net.mySeat : (isGuest ? 1 : 0);
-    // 本地多人同屏 / 联机多人：2~5 位真人轮流，无 AI
+    // 本地多人同屏 / 联机多人：2~5 位玩家轮流，aiSeats 指定由 AI 托管的空席
     const local = opts.local && opts.local.count >= 2 ? {
       count: Math.min(5, opts.local.count),
       names: (opts.local.names || []).slice(0, 5),
       online: online,
+      aiSeats: (opts.local.aiSeats || []).slice(0, 5),
     } : null;
     if (local) while (local.names.length < local.count) local.names.push('玩家 ' + (local.names.length + 1));
     const oppIdx = local ? (myIdx + 1) % local.count : 1 - myIdx;
@@ -196,7 +198,7 @@
     function exportState() { return clone(state); }
     function importState(raw) { return clone(raw); }
     function myTurnLocal() {
-      if (!state || ended || handoverBusy || state.phase === 'over') return false;
+      if (!state || ended || handoverBusy || spectator || state.phase === 'over') return false;
       if (online) return state.turn === myIdx;
       // 本地多人同屏：所有玩家共用一台设备，交接完成后当前行动者（state.turn）即可操作
       if (local) return true;
@@ -204,8 +206,18 @@
     }
     function curIdx() { return local ? state.turn : myIdx; }
     function localHandover(subtitle) {
-      if (online || !local || !state) return;
+      if (!local || !state) return;
       const i = state.turn;
+      if (local.aiSeats && local.aiSeats[i]) {
+        if (state.phase === 'setup') {
+          if (state.players[i] && !state.players[i].bonus) {
+            autoSetup(state.players[i]);
+            setupAction(i, 'setup-confirm', {});
+          }
+        } else later(() => aiTurn(i), 420);
+        return;
+      }
+      if (online) return;
       handoverBusy = true;
       render();
       GameUI.handover(local.names[i], GameUI.COLORS[i], subtitle).then(() => {
@@ -247,7 +259,7 @@
         feeder: feeder,
         goalOrder: shuffle(GOALS.map(g => g.key)).slice(0, 4),
         players: local
-          ? local.names.map(nm => makePlayer(nm, false))
+          ? local.names.map((nm, i) => makePlayer(nm, !!(local.aiSeats && local.aiSeats[i])))
           : [
               makePlayer(isHost ? (net ? net.hostName : pname) : (net ? net.guestName : '电脑鸟舍'), false),
               makePlayer(isHost ? (net ? net.guestName : '电脑鸟舍') : (net ? net.hostName : pname), !net),
@@ -675,18 +687,19 @@
     }
 
     /* ---------- AI ---------- */
-    function aiTurn() {
+    function aiTurn(seat) {
+      seat = typeof seat === 'number' ? seat : 1;
       if (ended || state.phase === 'over') return;
-      const p = state.players[1];
+      const p = state.players[seat];
       if (state.phase === 'setup') {
         // 开局设置阶段由 AI 自行完成自己的留鸟弃食，不依赖 state.turn
         if (!p.bonus) {
           autoSetup(p);
-          setupAction(1, 'setup-confirm', {});
+          setupAction(seat, 'setup-confirm', {});
         }
         return;
       }
-      if (state.turn !== 1) return;
+      if (state.turn !== seat) return;
       const goal = state.goalOrder[state.round - 1];
       // 1) 优先打能负担且分数高的鸟
       let best = null, bestSc = -1;
@@ -704,8 +717,8 @@
       });
       if (best && bestSc > 2) {
         const playedId = p.hand[best.i];
-        playBird(1, best.i, best.col);
-        log('电脑打出「' + BIRD_MAP[playedId].cn + '」');
+        playBird(seat, best.i, best.col);
+        log((local ? p.name : '电脑') + '打出「' + BIRD_MAP[playedId].cn + '」');
       } else {
         // 2) 优先 2 换 1 补足手牌所需食物（不消耗行动）
         const want = {};
@@ -718,17 +731,18 @@
         const needFood = wKeys.length > 0;
         if (needFood || p.actionsUsed === 0) {
           const pick = state.feeder.slice().sort((a, b) => (want[b] || 0) - (want[a] || 0))[0];
-          actFood(1, pick);
+          actFood(seat, pick);
         } else if (p.hand.length < 3) {
           const trayPick = state.tray.slice().sort((a, b) => BIRD_MAP[b].pts - BIRD_MAP[a].pts)[0];
-          actDraw(1, trayPick || true);
+          actDraw(seat, trayPick || true);
         } else {
-          actEgg(1);
+          actEgg(seat);
         }
       }
       endAction();
       render(); netEmit();
-      if (!net && state.turn === 1 && state.phase !== 'over') later(aiTurn, 420);
+      if (local && local.aiSeats && local.aiSeats[state.turn] && state.phase !== 'over') later(() => aiTurn(state.turn), 420);
+      else if (!net && !local && state.turn === 1 && state.phase !== 'over') later(aiTurn, 420);
     }
 
     /* ---------- SVG 渲染 ---------- */
@@ -1157,6 +1171,7 @@
     function act(t, data) {
       if (!state || ended || !myTurnLocal()) return false;
       data = data || {};
+      if (spectator) return false;
       if (isGuest) { net.onCommand(t, data); return true; }
       return execAct(t, data);
     }
