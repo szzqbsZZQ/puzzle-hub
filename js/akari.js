@@ -42,6 +42,14 @@ function computeLit(grid, bulbs) {
 function validateSolution(grid, bulbs) {
   const R = grid.length, C = grid[0] ? grid[0].length : R;
   const reasons = [];
+  // 0. 灯泡必须落在白格内：防止把灯泡放到黑格/越界坐标伪造满足数字条件
+  for (const key of bulbs) {
+    const [r, c] = String(key).split(',').map(Number);
+    if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || r >= R || c < 0 || c >= C || grid[r][c].type !== 'white') {
+      reasons.push('灯泡只能放在白格中');
+      return { solved: false, reasons };
+    }
+  }
   // 1. 灯泡不能互相照到
   for (const key of bulbs) {
     const [r, c] = key.split(',').map(Number);

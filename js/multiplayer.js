@@ -58,6 +58,9 @@ let _startRetry = null;
 let _startAck = {};
 let _timerTick = null;
 let mpPendingState = null; // 访客在 start 前收到的权威状态缓存
+let mpHostSid = null;      // 房主 sid 锚点：访客只接受来自该身份的权威消息
+let mpStateSeq = 0;        // 房主出站状态版本号
+let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃乱序/迟到状态
 
 /* ---------- 初始化 ---------- */
 (async function init() {
@@ -205,7 +208,7 @@ function mpSaveSnapshot(payload) {
     const snap = {
       code: mpRoom.code, game: mpGameType, cap: mpCap, timer: mpTimer, first: mpFirst,
       seats: mpSeats, started: mpStarted, payload: payload || mpLastPayload || {},
-      hostSid: mpRoom.sid,
+      hostSid: mpRoom.sid, stateSeq: mpStateSeq,
       state: (mpGame && typeof mpGame.getState === 'function') ? mpGame.getState() : null,
       at: Date.now(),
     };
@@ -252,6 +255,9 @@ function restoreHostRoom(snap) {
   if (mpGame && mpGame.destroy) { try { mpGame.destroy(); } catch (e) {} }
   mpGame = null;
   mpRole = 'host';
+  mpHostSid = null;
+  mpStateSeq = +snap.stateSeq || 0;
+  mpLastStateSeq = 0;
   mpGameType = snap.game || 'splendor';
   mpCap = snap.cap || 2;
   mpTimer = !!snap.timer;
@@ -265,6 +271,7 @@ function restoreHostRoom(snap) {
   const meta = MP_GAME_META[mpGameType] || MP_GAME_META.splendor;
   if (mpSeats[0] && mpSeats[0].name) mpMe.name = mpSeats[0].name;
   mpRoom = new NetRoom(snap.code, mpMe, 'host');
+  mpHostSid = mpRoom.sid;
   mpSeats[0] = { sid: mpRoom.sid, name: mpMe.name, isAI: false };
   mpSaveRoom(snap.code, mpGameType);
   mpTouch();
@@ -316,6 +323,9 @@ function createRoom() {
   const name = ($('mpCreateName').value || '').trim() || mpMe.name;
   mpMe.name = name;
   mpRole = 'host';
+  mpHostSid = null;
+  mpStateSeq = 0;
+  mpLastStateSeq = 0;
   mpGameType = game;
   mpCap = meta.def;
   mpTimer = false;
@@ -327,6 +337,7 @@ function createRoom() {
   mpSaveRoom(code, game);
   mpTouch();
   mpRoom = new NetRoom(code, mpMe, 'host');
+  mpHostSid = mpRoom.sid;
   mpSeats = makeSeats(mpCap, mpRoom.sid, name);
   mpMySeat = 0;
   bindRoomEvents();
@@ -352,6 +363,9 @@ function joinRoom() {
   const name = ($('mpJoinName').value || '').trim() || mpMe.name;
   mpMe.name = name;
   mpRole = 'guest';
+  mpHostSid = null;
+  mpStateSeq = 0;
+  mpLastStateSeq = 0;
   mpStarted = false;
   mpGameInfoGot = false;
   mpSpectator = false;
@@ -402,11 +416,12 @@ function hostPushLive(toSid) {
   if (!mpRoom || mpRole !== 'host' || !mpStarted) return;
   mpRoom.send('start', {
     to: toSid, reconnect: true, game: mpGameType, cap: mpCap, timer: mpTimer, first: mpFirst,
+    hostSid: mpRoom.sid,
     seats: mpSeats.map(s => ({ sid: s.sid, name: s.name, isAI: !s.sid })),
     payload: mpLastPayload || {},
   });
   if (mpGame && typeof mpGame.getState === 'function') {
-    try { mpRoom.send('state', { to: toSid, state: mpGame.getState() }); } catch (e) {}
+    try { mpRoom.send('state', { to: toSid, state: mpGame.getState(), seq: ++mpStateSeq }); } catch (e) {}
   }
 }
 
@@ -440,7 +455,7 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'welcome') {
-      if (mpRole === 'guest') {
+      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid)) {
         if (typeof d.seat === 'number') mpMySeat = d.seat;
         if (d.name && !mpGameInfoGot) mpMe.name = d.name;
         renderSeatUI();
@@ -448,7 +463,9 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'room_info') {
-      if (mpRole === 'guest') {
+      // 首次 room_info 锚定房主身份；之后只接受同一 sid 的配置更新，防双房主/配置劫持
+      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid) && (!d.hostSid || String(d.hostSid) === from)) {
+        if (d.hostSid) mpHostSid = String(d.hostSid);
         if (mpGameType !== d.game) mpGameType = d.game;
         mpCap = d.cap || 2;
         mpTimer = !!d.timer;
@@ -473,7 +490,7 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'seat_leave') {
-      if (mpRole === 'host') {
+      if (mpRole === 'host' && seatOfSid(from) >= 0) {
         mpSeats.forEach((s, i) => { if (s.sid === from) mpSeats[i] = { sid: null, name: '电脑 ' + i, isAI: true }; });
         broadcastRoomInfo();
         mpRoom.send('welcome', { seat: -1 });
@@ -481,14 +498,14 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'nick') {
-      if (mpRole === 'host') {
+      if (mpRole === 'host' && seatOfSid(from) >= 0) {
         mpSeats.forEach((s, i) => { if (s.sid === from) s.name = (d.name || '玩家').slice(0, 12); });
         broadcastRoomInfo();
       }
       return;
     }
     if (env.t === 'cap') {
-      if (mpRole === 'host') {
+      if (mpRole === 'host' && seatOfSid(from) >= 0) {
         const meta = MP_GAME_META[mpGameType] || MP_GAME_META.splendor;
         const n = Math.max(meta.min, Math.min(meta.max, +d.cap || 2));
         resizeSeats(n);
@@ -497,15 +514,17 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'timer') {
-      if (mpRole === 'host') { mpTimer = !!d.timer; broadcastRoomInfo(); }
+      if (mpRole === 'host' && seatOfSid(from) >= 0) { mpTimer = !!d.timer; broadcastRoomInfo(); }
       return;
     }
     if (env.t === 'first') {
-      if (mpRole === 'host') { mpFirst = Math.max(0, Math.min(mpCap - 1, +d.first || 0)); broadcastRoomInfo(); }
+      if (mpRole === 'host' && seatOfSid(from) >= 0) { mpFirst = Math.max(0, Math.min(mpCap - 1, +d.first || 0)); broadcastRoomInfo(); }
       return;
     }
     if (env.t === 'start') {
-      if (mpRole === 'guest' && !isMe && (!mpStarted || d.reconnect) && (!d.to || d.to === mpRoom.sid)) {
+      // 仅接受已锚定房主的 start，避免第三方伪造开局覆盖本地对局
+      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid) && (!d.hostSid || String(d.hostSid) === from) && !isMe && (!mpStarted || d.reconnect) && (!d.to || d.to === mpRoom.sid)) {
+        if (d.hostSid) mpHostSid = String(d.hostSid);
         mpRoom.send('started', { ok: true });
         stopJoinRetry();
         mpGameType = d.game || mpGameType;
@@ -513,6 +532,7 @@ function bindRoomEvents() {
         if (typeof d.cap === 'number') mpCap = d.cap;
         mpTimer = !!d.timer;
         mpFirst = d.first || 0;
+        if (d.reconnect) mpLastStateSeq = 0; // 房主恢复后状态序号可能回退，重连时重新基线
         mpMySeat = mpSeats.findIndex(s => s.sid === mpRoom.sid);
         mpSpectator = mpMySeat < 0;
         startGame(d.payload);
@@ -520,11 +540,17 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'started') {
-      if (mpRole === 'host') _startAck[from] = true;
+      // 忽略未入座身份的确认，避免重试循环被无关广播提前终止
+      if (mpRole === 'host' && seatOfSid(from) >= 0) _startAck[from] = true;
       return;
     }
     if (env.t === 'state') {
-      if (mpRole === 'guest' && !isMe && (!d.to || d.to === mpRoom.sid)) {
+      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid) && !isMe && (!d.to || d.to === mpRoom.sid)) {
+        // 状态按版本号单调应用：丢弃乱序/迟到的旧快照，防止重连期间状态回退
+        if (typeof d.seq === 'number') {
+          if (d.seq <= mpLastStateSeq) return;
+          mpLastStateSeq = d.seq;
+        }
         if (mpGame && mpGame.applyState) mpGame.applyState(d.state);
         else mpPendingState = d.state;
       }
@@ -532,7 +558,10 @@ function bindRoomEvents() {
     }
     if (env.t === 'cmd') {
       if (mpRole === 'host' && !isMe && mpGame && mpGame.handleCommand) {
-        mpGame.handleCommand(Object.assign({}, d, { seat: typeof d.seat === 'number' ? d.seat : seatOfSid(from) }));
+        // 座位只由发送者 sid 推导，拒绝观战者/未入座者与越界座位指令
+        const seat = seatOfSid(from);
+        if (seat < 0 || seat >= mpCap) return;
+        mpGame.handleCommand(Object.assign({}, d, { seat }));
       }
       return;
     }
@@ -703,6 +732,7 @@ function hostStart() {
   mpSaveSnapshot(payload);
   const msg = {
     game: game, payload: payload, cap: mpCap, timer: mpTimer, first: mpFirst,
+    hostSid: mpRoom.sid,
     seats: mpSeats.map(s => ({ sid: s.sid, name: s.name, isAI: !s.sid })),
   };
   _startAck = {};
@@ -751,7 +781,7 @@ function startGame(payload) {
     spectator: mpSpectator,
     oppName: seats[(mySeat + 1) % seats.length].name,
     hostName: names[0],
-    onState: (s) => { if (isHost && mpRoom) { mpRoom.send('state', { state: s }); mpSaveSnapshot(mpLastPayload); } },
+    onState: (s) => { if (isHost && mpRoom) { mpRoom.send('state', { state: s, seq: ++mpStateSeq }); mpSaveSnapshot(mpLastPayload); } },
     onCommand: (t, d) => { if (!isHost && !mpSpectator && mpRoom) mpRoom.send('cmd', Object.assign({ t: t, seat: mySeat }, d || {})); },
   };
   const onEnd = (r) => onGameEnd(r, mpGameType);
@@ -795,6 +825,7 @@ function startGameClock(mount) {
 
 function startLightup(mount, puzzle, seats, mySeat) {
   if (!puzzle) { mount.innerHTML = '<div class="empty-state">题目数据缺失，无法开始</div>'; return; }
+  const hostSeatSid = (mpSeats.find(s => s && s.sid) || {}).sid || '';
   mpGame = MPLightup.createRace({
     room: mpRoom,
     mount: mount,
@@ -802,6 +833,8 @@ function startLightup(mount, puzzle, seats, mySeat) {
     oppName: (seats.find((s, i) => i !== mySeat && s.sid) || {}).name || '对手',
     seats: seats,
     puzzle: puzzle,
+    isHost: mpRole === 'host',
+    hostSid: mpHostSid || hostSeatSid,
     onEnd: (r) => onGameEnd(r, 'lightup'),
   });
   mpGame.start();

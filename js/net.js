@@ -40,6 +40,8 @@ class NetRoom {
     this._msgHandlers = [];
     this._peerHandlers = [];
     this._peers = {};            // id -> {id, name, role, lastSeen}
+    this._seq = 0;               // 出站消息单调序号，用于接收端去重
+    this._seen = new Map();      // from#seq -> 首次到达时间，抑制重放与重复投递
     this._channel = null;
     this._bc = null;
     this._useRealtime = canUseRealtime();
@@ -159,12 +161,25 @@ class NetRoom {
   send(t, data) {
     this._rawSend({
       from: this.sid, fromName: this.user.name, role: this.role,
-      t: t, data: data || {}, ts: Date.now(),
+      t: t, data: data || {}, ts: Date.now(), seq: ++this._seq,
     });
   }
 
   _handleEnvelope(env) {
     if (!env || this._closed) return;
+    // 序号去重：Supabase Realtime 重连/重试可能重复投递同一消息，避免重复执行指令或状态覆盖
+    if (typeof env.seq === 'number' && typeof env.from === 'string') {
+      const key = env.from + '#' + env.seq;
+      if (this._seen.has(key)) return;
+      this._seen.set(key, Date.now());
+      if (this._seen.size > 600) {
+        let trim = 100;
+        for (const k of this._seen.keys()) {
+          this._seen.delete(k);
+          if (--trim <= 0) break;
+        }
+      }
+    }
     // 维护 peer 表
     if (env.t === 'hello' || env.t === 'ping' || env.from) {
       this._touchPeer({
