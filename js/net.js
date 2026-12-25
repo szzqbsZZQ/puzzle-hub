@@ -179,7 +179,11 @@ class NetRoom {
       this._sendHello();
     }
     if (env.t === 'bye') {
-      delete this._peers[env.from];
+      // 主动离开不立即清空席位：保留 60 秒宽限，方便玩家退出后重新回到原座位
+      if (this._peers[env.from]) {
+        this._peers[env.from].lastSeen = Date.now();
+        this._peers[env.from].byeAt = Date.now();
+      }
       delete this._helloReplied[env.from];
       this._emitPeers();
     }
@@ -196,7 +200,10 @@ class NetRoom {
     const now = Date.now();
     let changed = false;
     Object.keys(this._peers).forEach((id) => {
-      if (now - this._peers[id].lastSeen > 9000) { delete this._peers[id]; changed = true; }
+      const p = this._peers[id];
+      // 主动离开的席位保留 65 秒（略大于房主的 60 秒宽限），在线心跳仍按 9 秒清理
+      const ttl = p.byeAt ? 65000 : 9000;
+      if (now - p.lastSeen > ttl) { delete this._peers[id]; changed = true; }
     });
     if (changed) this._emitPeers();
   }

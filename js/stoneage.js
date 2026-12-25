@@ -955,7 +955,7 @@
       var card = slot && slot.card;
       var can = state.phase === 'assign' && card && locMaxFor(0, 'civ' + i) > 0;
       var desc = card ? (card.kind === 'culture' ? card.cname + '（文化）' : card.name) : '（空）';
-      return '<button class="sa-civ-card ' + (can ? 'sa-can' : '') + '" data-confirm="确定购买这张文明牌吗？将支付资源并获得即时与终局效果。" data-civassign="' + i + '" ' + (can ? '' : 'disabled') + '>' +
+      return '<button class="sa-civ-card ' + (can ? 'sa-can' : '') + '" data-civassign="' + i + '" ' + (can ? '' : 'disabled') + '>' +
         '<span class="sa-civ-cost">💰' + (i + 1) + '</span>' +
         '<span class="sa-civ-name">' + esc(desc) + '</span>' +
         (card ? '<span class="sa-civ-effect">' + esc(civRewardText(card.reward)) + '</span>' : '') +
@@ -977,7 +977,7 @@
       var desc = top ? (top.cost ? '需 ' + RES.filter(function (r) { return top.cost[r.key]; }).map(function (r) { return r.icon + top.cost[r.key]; }).join(' ') : '自选 ' + top.any + ' 资源') : '已买空';
       var pts = top ? (top.cost ? '+' + top.points + '分' : '按资源计分') : '';
       var can = state.phase === 'assign' && top && locMaxFor(0, 'stack' + si) > 0;
-      return '<button class="sa-stack ' + (can ? 'sa-can' : '') + '" data-confirm="确定建造这栋房屋吗？将支付对应资源并获得分数。" data-stackassign="' + si + '" ' + (can ? '' : 'disabled') + '>' +
+      return '<button class="sa-stack ' + (can ? 'sa-can' : '') + '" data-stackassign="' + si + '" ' + (can ? '' : 'disabled') + '>' +
         '<span class="sa-stack-n">🏠 建筑堆' + (si + 1) + ' <small>剩' + stack.length + '</small></span>' +
         '<span class="sa-stack-top">' + esc(top ? top.name : desc) + '</span>' +
         '<span class="sa-stack-desc">' + desc + ' ' + pts + '</span>' +
@@ -1020,7 +1020,7 @@
         return '<div class="sa-decision sa-feed"><div class="sa-dec-title">🍖 喂食部落 · 食物不足 ' + d.need + ' 份</div>' +
           '<div class="sa-dec-desc">每名工人需 1 份食物。你可以用资源补足（每个抵 1 份），或扣 10 分。</div>' +
           (decisionErr ? '<div class="sa-dec-err">' + esc(decisionErr) + '</div>' : '') +
-          '<div class="sa-dec-btns"><button class="btn btn-primary btn-sm" data-confirm="确定用资源补足食物喂食部落吗？" data-feed="res" ' + (canRes ? '' : 'disabled') + '>用 ' + d.need + ' 资源补</button><button class="btn btn-ghost btn-sm" data-confirm="确定选择扣 10 分代替喂食吗？" data-feed="penalty">扣 10 分</button></div></div>';
+          '<div class="sa-dec-btns"><button class="btn btn-primary btn-sm" data-feed="res" ' + (canRes ? '' : 'disabled') + '>用 ' + d.need + ' 资源补</button><button class="btn btn-ghost btn-sm" data-feed="penalty">扣 10 分</button></div></div>';
       }
       return '';
     }

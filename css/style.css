@@ -1298,6 +1298,10 @@ body.mp-in-room main.container { padding-top: 18px; padding-bottom: 40px; }
 .mp-spectator-banner, .mp-spectator-live { background: #e0f2fe; border: 1px solid #7dd3fc; color: #075985; border-radius: 12px; padding: 10px 16px; font-size: 13px; font-weight: 700; margin-bottom: 16px; text-align: center; }
 .mp-spectator-live { margin: 0 0 14px; }
 
+/* 对局内工具条（房间号 + 离开房间） */
+.mp-game-subbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 0 0 12px; margin-bottom: 12px; border-bottom: 1px dashed var(--border); font-size: 12px; color: var(--text-muted); }
+.mp-game-subbar-code strong { font-family: ui-monospace, monospace; letter-spacing: 2px; color: var(--primary-dark); }
+
 /* 团队编号与搜索 */
 .team-code-search { padding: 7px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font-size: 12px; font-family: ui-monospace, monospace; width: 220px; max-width: 100%; outline: none; }
 .team-code-search:focus { border-color: var(--primary); }

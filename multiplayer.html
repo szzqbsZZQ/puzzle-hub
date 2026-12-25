@@ -40,14 +40,11 @@
         <div class="mp-picker-head">
           <div>
             <h2>挑选一款桌游</h2>
-            <p class="mp-picker-sub">共 <span id="mpTotalCount">18</span> 款即开即玩 · 当前显示 <span id="mpShownCount">19</span> 款</p>
+            <p class="mp-picker-sub">共 <span id="mpTotalCount">4</span> 款即开即玩 · 当前显示 <span id="mpShownCount">4</span> 款</p>
           </div>
           <div class="mp-picker-tools">
             <div class="mp-cat-tabs" id="mpCatTabs">
               <button class="mp-cat-btn active" data-cat="全部">全部</button>
-              <button class="mp-cat-btn" data-cat="聚会">聚会</button>
-              <button class="mp-cat-btn" data-cat="美式">美式</button>
-              <button class="mp-cat-btn" data-cat="合作">合作</button>
               <button class="mp-cat-btn" data-cat="德式">德式</button>
               <button class="mp-cat-btn" data-cat="卡牌">卡牌</button>
             </div>
@@ -142,6 +139,10 @@
       </div>
 
       <div class="mp-game-area panel hidden" id="mpGameArea">
+        <div class="mp-game-subbar">
+          <span class="mp-game-subbar-code">房间号 <strong id="mpGameRoomCode">------</strong></span>
+          <button class="btn btn-ghost btn-sm" id="mpLeaveGameBtn">← 离开房间</button>
+        </div>
         <div class="mp-spectator-live hidden" id="mpSpectatorLive">👀 你正在观战本局对战 · 等待房主开始或随时点击空位入座</div>
         <div id="mpGameMount"></div>
       </div>

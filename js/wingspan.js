@@ -1007,10 +1007,10 @@
             '</div><button class="btn btn-ghost btn-sm" data-act="cancel-play">取消</button>';
         } else if (myTurn) {
           actionHtml =
-            '<button class="btn btn-primary" data-act="play" data-confirm="确定选择「打出鸟卡」吗？将消耗本回合 1 次行动。">🐦 打出鸟卡</button>' +
-            '<button class="btn btn-ghost" data-act="food" data-confirm="确定执行「获取食物」吗？将消耗本回合 1 次行动。">🌾 获取食物</button>' +
+            '<button class="btn btn-primary" data-act="play">🐦 打出鸟卡</button>' +
+            '<button class="btn btn-ghost" data-act="food">🌾 获取食物</button>' +
             '<button class="btn btn-ghost" data-act="egg" data-confirm="确定执行「下蛋」吗？将消耗本回合 1 次行动。">🥚 下蛋</button>' +
-            '<button class="btn btn-ghost" data-act="draw" data-confirm="确定执行「抽鸟牌」吗？将消耗本回合 1 次行动。">🃏 抽鸟牌</button>' +
+            '<button class="btn btn-ghost" data-act="draw">🃏 抽鸟牌</button>' +
             (canSwapFood(me) ? '<button class="btn btn-ghost" data-act="swap">🔄 2 换 1 食物</button>' : '');
         } else {
           actionHtml = '<span class="ws-tip">' +
