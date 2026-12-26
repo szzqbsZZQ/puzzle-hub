@@ -110,8 +110,12 @@ let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃�
       `<option value="${l.id}">${l.number || i + 1}. ${escapeHtml(l.title)}（${l.size}×${l.size}）</option>`).join('');
   } catch (e) {}
   onGameSelectChange();
+  // 仅在房间页（联机大厅页，或独立页 mode=room）自动恢复上次主持的房间；
+  // 点灯单人页 / 独立桌游页不得把旧的房间界面（默认显示璀璨宝石）挂到页面底部。
+  const _pageName = (location.pathname.split('/').pop() || '').toLowerCase();
+  const _allowRoomRestore = _pageName === 'multiplayer.html' || new URLSearchParams(location.search).get('mode') === 'room';
   // 房主刷新后自动回到自己主持的房间与对局（无需手动点返回）
-  if (!mpRoom) {
+  if (_allowRoomRestore && !mpRoom) {
     try {
       const info = JSON.parse(localStorage.getItem(MP_ROOM_KEY) || 'null');
       const snap = info && info.code ? mpCanRestore(info.code) : null;
@@ -178,6 +182,9 @@ function selectGame(key, silent) {
   if ($('mpChosenSub')) $('mpChosenSub').textContent = meta.min + '–' + meta.max + ' 人 · ' + meta.cat + ' · ' + meta.tag;
   if ($('mpCreateGameName')) $('mpCreateGameName').textContent = meta.logo + ' ' + meta.name;
   if ($('mpChosenBanner')) $('mpChosenBanner').className = 'mp-chosen-banner panel ' + meta.css;
+  // 房间页顶部标题/图标同步所选游戏（play.html?mode=room&game=lightup 之前会停留成默认的璀璨宝石）
+  if ($('mpRoomLogo')) $('mpRoomLogo').textContent = meta.logo;
+  if ($('mpRoomGame')) $('mpRoomGame').textContent = meta.name;
   onGameSelectChange();
   if (!silent) showSetup();
 }

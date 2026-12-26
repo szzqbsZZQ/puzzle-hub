@@ -95,6 +95,58 @@
   ];
   const BIRD_MAP = {}; BIRDS.forEach(b => { BIRD_MAP[b.id] = b; });
 
+  /* 鸟类卡牌外链图片（iNaturalist 物种默认照片，CC 授权见 a 字段；加载失败自动回退到内置 SVG 插画） */
+  const BIRD_IMG = {
+    b01: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/189434971/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/189434971/medium.jpg', a: '(c) Laura Keene, some rights reserved (CC BY-NC), uploaded by Laura Keene' },
+    b02: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/178279576/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/178279576/medium.jpg', a: '(c) Kent Ross, some rights reserved (CC BY-NC), uploaded by Kent Ross' },
+    b03: { s: 'https://static.inaturalist.org/photos/25544008/square.jpeg', m: 'https://static.inaturalist.org/photos/25544008/medium.jpeg', a: '(c) César Andrés Castillo, all rights reserved, uploaded by César Andrés Castill' },
+    b04: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/462234787/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/462234787/medium.jpg', a: '(c) Atlee Hargis, some rights reserved (CC BY-NC), uploaded by Atlee Hargis' },
+    b05: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/5651/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/5651/medium.jpg', a: '(c) Michael Hodge, some rights reserved (CC BY-NC-SA)' },
+    b06: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/34859026/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/34859026/medium.jpg', a: '(c) John D Reynolds, some rights reserved (CC BY-NC), uploaded by John D Reynold' },
+    b07: { s: 'https://static.inaturalist.org/photos/12565675/square.jpg', m: 'https://static.inaturalist.org/photos/12565675/medium.jpg', a: '(c) Matt Brady, all rights reserved, uploaded by Matt Brady' },
+    b08: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/359094470/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/359094470/medium.jpg', a: '(c) David Yeager, some rights reserved (CC BY-NC), uploaded by David Yeager' },
+    b09: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/530721418/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/530721418/medium.jpg', a: '(c) Judy Gallagher, some rights reserved (CC BY)' },
+    b10: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/384965723/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/384965723/medium.jpg', a: '(c) Chris Fisher, some rights reserved (CC BY-NC), uploaded by Chris Fisher' },
+    b11: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/188718574/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/188718574/medium.jpg', a: '(c) Andrej Chudý, some rights reserved (CC BY-NC-SA)' },
+    b12: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/54389687/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/54389687/medium.jpg', a: '(c) arbyreed, some rights reserved (CC BY-NC-SA)' },
+    b13: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/31353610/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/31353610/medium.jpg', a: '(c) Matt K, some rights reserved (CC BY-NC), uploaded by Matt K' },
+    b14: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/221352761/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/221352761/medium.jpg', a: '(c) Kent Ross, some rights reserved (CC BY-NC), uploaded by Kent Ross' },
+    b15: { s: 'https://static.inaturalist.org/photos/55548399/square.jpg', m: 'https://static.inaturalist.org/photos/55548399/medium.jpg', a: '(c) David Beadle, all rights reserved, uploaded by David Beadle' },
+    b16: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/444966796/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/444966796/medium.jpg', a: '(c) marshallm7, some rights reserved (CC BY-NC)' },
+    b17: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/4608133/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/4608133/medium.jpg', a: '(c) Ximo Galarza, some rights reserved (CC BY-NC-SA)' },
+    b18: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/183478476/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/183478476/medium.jpg', a: '(c) Pat Farris, some rights reserved (CC BY), uploaded by Pat Farris' },
+    b19: { s: 'https://static.inaturalist.org/photos/103258086/square.jpeg', m: 'https://static.inaturalist.org/photos/103258086/medium.jpeg', a: '(c) Juan Miguel Artigas Azas, all rights reserved, uploaded by Juan Miguel Artig' },
+    b20: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/144056225/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/144056225/medium.jpg', a: '(c) Kentish Plumber, some rights reserved (CC BY-NC-ND)' },
+    b21: { s: 'https://static.inaturalist.org/photos/368048127/square.jpg', m: 'https://static.inaturalist.org/photos/368048127/medium.jpg', a: '(c) sdrov, all rights reserved, uploaded by sdrov' },
+    b22: { s: 'https://static.inaturalist.org/photos/168362446/square.jpg', m: 'https://static.inaturalist.org/photos/168362446/medium.jpg', a: '(c) Carlos N. G. Bocos, all rights reserved, uploaded by Carlos N. G. Bocos' },
+    b23: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/112241286/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/112241286/medium.jpg', a: '(c) Leslie S, some rights reserved (CC BY-NC), uploaded by Leslie S' },
+    b24: { s: 'https://static.inaturalist.org/photos/181719420/square.jpg', m: 'https://static.inaturalist.org/photos/181719420/medium.jpg', a: '(c) Dimitris Salas, all rights reserved, uploaded by Dimitris Salas' },
+    b25: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/178382206/square.jpeg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/178382206/medium.jpeg', a: '(c) Stephen Taylor, some rights reserved (CC BY-NC), uploaded by Stephen Taylor' },
+    b26: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/176733796/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/176733796/medium.jpg', a: '(c) Frank Lin, some rights reserved (CC BY-NC), uploaded by Frank Lin' },
+    b27: { s: 'https://static.inaturalist.org/photos/108641164/square.jpg', m: 'https://static.inaturalist.org/photos/108641164/medium.jpg', a: '(c) Jeff Stauffer, all rights reserved, uploaded by Jeff Stauffer' },
+    b28: { s: 'https://static.inaturalist.org/photos/178968933/square.jpg', m: 'https://static.inaturalist.org/photos/178968933/medium.jpg', a: '(c) Juan Miguel Artigas Azas, all rights reserved, uploaded by Juan Miguel Artig' },
+    b29: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/28935620/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/28935620/medium.jpg', a: '(c) Joe Zigmont, some rights reserved (CC BY-NC), uploaded by Joe Zigmont' },
+    b30: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/191985938/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/191985938/medium.jpg', a: '(c) Ad Konings, some rights reserved (CC BY-NC), uploaded by Ad Konings' },
+    b31: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/95268822/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/95268822/medium.jpg', a: '(c) anonymous, some rights reserved (CC BY-SA)' },
+    b32: { s: 'https://static.inaturalist.org/photos/269274277/square.jpg', m: 'https://static.inaturalist.org/photos/269274277/medium.jpg', a: '(c) samzhang, all rights reserved' },
+    b33: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/175041644/square.jpeg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/175041644/medium.jpeg', a: '(c) Tom Kennedy, some rights reserved (CC BY), uploaded by Tom Kennedy' },
+    b34: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/65060931/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/65060931/medium.jpg', a: '(c) Dan Roach, some rights reserved (CC BY-NC), uploaded by Dan Roach' },
+    b35: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/244248986/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/244248986/medium.jpg', a: '(c) Dave Roberts, some rights reserved (CC BY-NC), uploaded by Dave Roberts' },
+    b36: { s: 'https://static.inaturalist.org/photos/264781420/square.jpg', m: 'https://static.inaturalist.org/photos/264781420/medium.jpg', a: '(c) Mark Sikking, all rights reserved, uploaded by Mark Sikking' },
+    b37: { s: 'https://static.inaturalist.org/photos/68158229/square.jpg', m: 'https://static.inaturalist.org/photos/68158229/medium.jpg', a: '(c) Mason Maron, all rights reserved, uploaded by Mason Maron' },
+    b38: { s: 'https://static.inaturalist.org/photos/490855041/square.jpg', m: 'https://static.inaturalist.org/photos/490855041/medium.jpg', a: '(c) Roderick Hornby, all rights reserved, uploaded by Roderick Hornby' },
+    b39: { s: 'https://static.inaturalist.org/photos/107527504/square.jpeg', m: 'https://static.inaturalist.org/photos/107527504/medium.jpeg', a: '(c) Juan Miguel Artigas Azas, all rights reserved, uploaded by Juan Miguel Artig' },
+    b40: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/182713821/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/182713821/medium.jpg', a: '(c) José Antonio Linage Espinosa, some rights reserved (CC BY-NC), uploaded by J' },
+    b41: { s: 'https://static.inaturalist.org/photos/32776247/square.jpg', m: 'https://static.inaturalist.org/photos/32776247/medium.jpg', a: '(c) drdad, all rights reserved' },
+    b42: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/3789202/square.jpeg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/3789202/medium.jpeg', a: '(c) David Yeany, some rights reserved (CC BY-NC), uploaded by David Yeany' },
+    b43: { s: 'https://static.inaturalist.org/photos/31458727/square.jpg', m: 'https://static.inaturalist.org/photos/31458727/medium.jpg', a: '(c) elizlooks, all rights reserved' },
+    b44: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/13109245/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/13109245/medium.jpg', a: '(c) Greg Lasley, some rights reserved (CC BY-NC), uploaded by Greg Lasley' },
+    b45: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/49357930/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/49357930/medium.jpg', a: 'no rights reserved, uploaded by Kyle Nessen' },
+    b46: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/183734844/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/183734844/medium.jpg', a: '(c) Guy Lemelin, some rights reserved (CC BY-NC), uploaded by Guy Lemelin' },
+    b47: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/56653891/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/56653891/medium.jpg', a: '(c) daverowe, some rights reserved (CC BY-NC)' },
+    b48: { s: 'https://inaturalist-open-data.s3.amazonaws.com/photos/132879083/square.jpg', m: 'https://inaturalist-open-data.s3.amazonaws.com/photos/132879083/medium.jpg', a: '(c) U.S. Fish and Wildlife Service Headquarters, some rights reserved (CC BY)' },
+  };
+
   /* ---------- 鸟类技能文字（与引擎能力代码一一对应，点击卡牌可查看） ---------- */
   const PLAY_TEXT = {
     draw1: '打出时：从鸟牌库抽 1 张牌',
@@ -827,6 +879,17 @@
         '<ellipse cx="32" cy="39" rx="6" ry="2.5" fill="#fff" opacity=".18"/>' +
         '</svg>';
     }
+    /* 卡牌插画：优先使用外链鸟类照片（iNaturalist），加载失败自动回退到内置 SVG 插画 */
+    function birdArt(b, size, large) {
+      const m = BIRD_IMG[b.id];
+      const fallback = '<span class="ws-art-fallback">' + birdSVG(b, size) + '</span>';
+      if (!m) return fallback;
+      const src = (large && m.m) ? m.m : m.s;
+      return '<span class="ws-art-wrap" style="width:' + size + 'px;height:' + size + 'px">' +
+        '<img class="ws-bird-img" src="' + esc(src) + '" alt="' + esc(b.cn) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
+        ' onerror="this.style.display=\'none\';this.parentNode.classList.add(\'img-failed\')">' +
+        fallback + '</span>';
+    }
     function foodIcons(cost) {
       return (cost || []).map(c => c === 'any' ? '<span class="ws-food ws-any" title="任意食物">✦</span>'
         : '<span class="ws-food" style="--fc:' + FOOD_MAP[c].color + '" title="' + FOOD_MAP[c].name + '">' + FOOD_MAP[c].icon + '</span>').join('');
@@ -844,7 +907,7 @@
           '<span class="ws-bc-ab">' + (b.play ? '<i class="ws-ab-play" title="打出时能力">✨</i>' : '') +
             (b.brown ? '<i class="ws-ab-brown" title="启动时能力">🔥</i>' : '') + '</span>' +
           '<span class="ws-bc-food">' + foodIcons(b.cost) + '</span></div>' +
-        '<div class="ws-bc-art">' + birdSVG(b, opts.small ? 46 : 60) +
+        '<div class="ws-bc-art">' + birdArt(b, opts.small ? 46 : 60) +
           '<button class="ws-bc-info" data-info="' + b.id + '" title="查看技能">ℹ</button></div>' +
         '<div class="ws-bc-name">' + esc(b.cn) + '</div>' +
         '<div class="ws-bc-meta">' + (NESTS[b.nest] || '') + ' · 🥚' + b.limit + ' · ' + b.wing + 'cm</div>' +
@@ -863,7 +926,7 @@
         '<div class="ws-bird-detail">' +
           '<button class="modal-close ws-bd-close">×</button>' +
           '<div class="ws-bd-head ws-hab-' + b.hab + '">' +
-            '<div class="ws-bd-art">' + birdSVG(b, 108) + '</div>' +
+            '<div class="ws-bd-art">' + birdArt(b, 108, true) + '</div>' +
             '<div class="ws-bd-title"><span class="ws-bd-hab">' + HABS[b.hab].icon + ' ' + HABS[b.hab].name + '</span>' +
               '<h3>' + esc(b.cn) + '</h3><div class="ws-bd-score">' + b.pts + ' 分</div></div>' +
           '</div>' +
@@ -878,6 +941,7 @@
             '<div class="ws-bd-power ws-bd-p-white"><b>✨ 打出时能力（白色）</b><p>' + esc(pw.play || '无特殊打出能力') + '</p></div>' +
             '<div class="ws-bd-power ws-bd-p-brown"><b>🔥 启动时能力（棕色）</b><p>' + esc(pw.brown || '无特殊启动能力') + '</p></div>' +
           '</div>' +
+          '<p class="ws-bd-credit">🖼 卡面图片：iNaturalist · ' + esc((BIRD_IMG[b.id] || {}).a || '') + '</p>' +
           '<p class="ws-bd-tip">打出时需放在 ' + HABS[b.hab].name + ' 的空格，并支付食物与蛋（各列蛋成本 0/1/1/2/2）；任意 2 枚食物可抵 1 枚指定食物。</p>' +
           '<div class="form-foot" style="justify-content:flex-end"><button class="btn btn-primary ws-bd-ok">知道了</button></div>' +
         '</div>';
