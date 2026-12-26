@@ -55,8 +55,46 @@ function renderFeaturedChallenges(list) {
     </a>`).join('');
 }
 
+/** 首页宣传轮播：多张宣传页自动翻页，可点圆点/箭头切换（内容由后台管理） */
+async function initHeroCarousel() {
+  const root = $('heroCarousel');
+  if (!root) return;
+  let list = [];
+  try { list = await fetchBanners(); } catch (e) { list = []; }
+  list = (list || []).filter(b => b && b.title);
+  if (!list.length) return; // 无数据时保留静态首屏
+  const track = $('hcTrack'), dots = $('hcDots');
+  track.innerHTML = list.map(b => {
+    const url = String(b.link_url || '').trim();
+    const safeUrl = /^(https?:\/\/|\.?\/?[a-z0-9_\-./?=&%#]+$)/i.test(url) ? url : '#';
+    return '<div class="hc-slide hc-theme-' + escapeHtml(b.theme || 'blue') + '">' +
+      '<div class="hero-eyebrow"><span class="sparkle">✦</span> ' + escapeHtml(b.subtitle || '脑力大世界') + '</div>' +
+      '<h1>' + escapeHtml(b.title) + '</h1>' +
+      '<p>' + escapeHtml(b.body || '') + '</p>' +
+      '<div class="hero-actions">' +
+        (url ? '<a href="' + escapeHtml(safeUrl) + '" class="btn btn-primary btn-hero">' + escapeHtml(b.link_text || '立即前往') + ' <span>→</span></a>' : '') +
+        '<a href="#how" class="btn btn-ghost btn-hero">了解玩法</a>' +
+      '</div></div>';
+  }).join('');
+  dots.innerHTML = list.map((_, i) => '<button class="hc-dot' + (i === 0 ? ' active' : '') + '" type="button" data-i="' + i + '" aria-label="第 ' + (i + 1) + ' 张"></button>').join('');
+  let cur = 0, timer = null;
+  const go = (i) => {
+    cur = (i + list.length) % list.length;
+    track.style.transform = 'translateX(' + (-cur * 100) + '%)';
+    dots.querySelectorAll('.hc-dot').forEach((d, k) => d.classList.toggle('active', k === cur));
+  };
+  const play = () => { clearInterval(timer); if (list.length > 1) timer = setInterval(() => go(cur + 1), 5500); };
+  $('hcPrev').onclick = () => { go(cur - 1); play(); };
+  $('hcNext').onclick = () => { go(cur + 1); play(); };
+  dots.querySelectorAll('.hc-dot').forEach(d => { d.onclick = () => { go(+d.getAttribute('data-i')); play(); }; });
+  root.addEventListener('mouseenter', () => clearInterval(timer));
+  root.addEventListener('mouseleave', play);
+  go(0); play();
+}
+
 (async function init() {
   await initCommon();
+  try { await initHeroCarousel(); } catch (e) { console.error('加载首页轮播失败', e); }
 
   // 统计数据
   try {

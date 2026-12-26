@@ -318,9 +318,11 @@
     }
 
     function fillMarket(tier) {
-      const slots = 4 - state.market[tier].length;
-      for (let i = 0; i < slots && state.decks[tier].length; i++) {
-        state.market[tier].push(state.decks[tier].pop());
+      // 固定 4 个槽位：买走/预定哪一格就只补那一格，其余牌留在原位，不整体进位
+      const mk = state.market[tier];
+      while (mk.length < 4) mk.push(null);
+      for (let i = 0; i < 4; i++) {
+        if (!mk[i] && state.decks[tier].length) mk[i] = state.decks[tier].pop();
       }
     }
     function fillAllMarkets() { [1, 2, 3].forEach(fillMarket); }
@@ -412,7 +414,7 @@
       } else {
         const tier = card.tier;
         const idx = state.market[tier].findIndex(c => c && c.id === card.id);
-        if (idx >= 0) { state.market[tier].splice(idx, 1); fillMarket(tier); }
+        if (idx >= 0) { state.market[tier][idx] = null; fillMarket(tier); }
       }
       state[side].cards.push(card);
       const got = checkNobles(side, card, chosenNobleId);
@@ -431,7 +433,7 @@
         const tier = picked && picked.tier;
         const idx = state.market[tier] ? state.market[tier].findIndex(c => c && c.id === picked.id) : -1;
         if (idx < 0) return false;
-        state.market[tier].splice(idx, 1);
+        state.market[tier][idx] = null;
         fillMarket(tier);
       }
       state[side].reserved.push(picked);
@@ -713,7 +715,7 @@
       return '<div class="sg-card ' + (afford ? 'sg-afford' : '') + ' ' + clickable + '" ' + act + '>' +
         '<div class="sg-card-top"><span class="sg-pts">' + card.points + ' 分</span>' +
         '<span class="sg-disc" title="' + (GEM_MAP[card.discount] ? GEM_MAP[card.discount].name : '') + '折扣 −1">' +
-        '<span class="sg-disc-dot" style="background:' + dColor + '"></span></span></div>' +
+        '<span class="sg-disc-ico" style="--dc:' + dColor + '">−1</span></span></div>' +
         '<div class="sg-card-cost">' + (costHtml || '<span class="sg-free">免费</span>') + '</div>' +
         '<div class="sg-card-tier">Lv.' + card.tier + '</div>' +
         '</div>';
@@ -846,8 +848,13 @@
         overviewSeats.map(s => {
           const d = {}; COLOR_KEYS.forEach(k => d[k] = 0);
           (s.seat.cards || []).forEach(c => { if (c.discount) d[c.discount] = (d[c.discount] || 0) + 1; });
+          const reservedN = ((s.seat.reserved || []).length);
+          const nobles = (s.seat.nobles || []);
+          const nobleText = nobles.length ? nobles.map(n => n.name || '贵族卡').join('、') : '无';
           return '<div class="sg-overview-row ' + (s.isCur ? 'is-me' : '') + '">' +
-            '<div class="sg-overview-who">' + esc(s.name) + ' <b>' + s.score + ' 分</b></div>' +
+            '<div class="sg-overview-who">' + esc(s.name) + ' <b>' + s.score + ' 分</b>' +
+              '<div class="sg-overview-extra">🎴 预定发展卡 ' + reservedN + '/3 · 👑 贵族卡 ' + nobles.length + ' 张' +
+              (nobles.length ? '：' + esc(nobleText) : '') + '</div></div>' +
             '<div class="sg-overview-cols">' +
               '<div class="sg-overview-line">' + COLOR_KEYS.map(k => gemChip(k, d[k] || 0)).join('') + '</div>' +
               '<div class="sg-overview-line">' + GEM_KEYS.map(k => gemChip(k, (s.seat.gems && s.seat.gems[k]) || 0)).join('') + '</div>' +

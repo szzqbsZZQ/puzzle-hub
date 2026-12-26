@@ -1093,3 +1093,81 @@ async function uploadPuzzleImage(file) {
   const { data } = supabaseClient.storage.from(SUPABASE_CONFIG.bucket).getPublicUrl(path);
   return data.publicUrl;
 }
+
+/* ============================================================
+ * 首页轮播宣传栏（真实模式 site_banners 表 / 演示模式 localStorage）
+ * ============================================================ */
+const BANNER_KEY = 'ph_site_banners';
+const DEFAULT_BANNERS = [
+  { id: 'd1', title: '脑力大世界 · 正式上线了', subtitle: '出题 · 解题 · 桌游 · 联机对战，一站畅玩', body: '解谜、点灯、四款精选桌游与实时联机对战全部上线，免费注册即可开玩。', link_text: '开始探索', link_url: 'puzzles.html', theme: 'blue', sort: 1, active: true },
+  { id: 'd2', title: '四款桌游 · 在线联机', subtitle: '璀璨宝石 · 石器时代 · 卡卡颂 · 展翅翱翔', body: '创建房间邀请好友，实时对战；也支持人机与本地多人同屏。', link_text: '进入联机对战', link_url: 'multiplayer.html', theme: 'cyan', sort: 2, active: true },
+  { id: 'd3', title: '团队积分榜 · 组队开黑', subtitle: '零和积分，赢家通吃', body: '和队友一起参与联机对局，赢下比赛为团队加分，共享排行榜荣誉。', link_text: '查看团队', link_url: 'teams.html', theme: 'amber', sort: 3, active: true },
+  { id: 'd4', title: '点灯挑战 · 每日一题', subtitle: '逻辑推理 · 计时冲榜', body: '4×4 到 14×14 自由选择盘面，一键生成新题，挑战最快通关。', link_text: '挑战点灯', link_url: 'play.html?mode=puzzle&type=lightup', theme: 'green', sort: 4, active: true },
+];
+function bannerDemoList() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BANNER_KEY) || 'null');
+    if (Array.isArray(raw)) return raw;
+  } catch (e) {}
+  return DEFAULT_BANNERS.map(x => Object.assign({}, x));
+}
+function bannerDemoSave(list) { try { localStorage.setItem(BANNER_KEY, JSON.stringify(list)); } catch (e) {} }
+/** 首页展示用：仅启用中的轮播，按 sort 升序；失败时回退本地默认 */
+async function fetchBanners() {
+  if (IS_DEMO_MODE) return bannerDemoList().filter(b => b.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  try {
+    const { data, error } = await supabaseClient.from('site_banners').select('*').order('sort', { ascending: true });
+    if (error) throw error;
+    if (data && data.length) return data.filter(b => b.active !== false);
+  } catch (e) { /* 表未创建或网络失败：回退本地默认，保证首页仍有轮播 */ }
+  return bannerDemoList().filter(b => b.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+}
+/** 管理员用：读取全部轮播（含停用） */
+async function adminFetchBanners() {
+  if (IS_DEMO_MODE) return bannerDemoList().sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const { data, error } = await supabaseClient.from('site_banners').select('*').order('sort', { ascending: true });
+  if (error) throw new Error('读取轮播失败（请先在 Supabase 执行 upgrade-phase5.sql）：' + (error.message || error));
+  return data || [];
+}
+/** 管理员用：新增或更新一条轮播；b.id 为空时新增 */
+async function adminSaveBanner(b) {
+  const row = {
+    title: String(b.title || '').trim(),
+    subtitle: String(b.subtitle || '').trim(),
+    body: String(b.body || '').trim(),
+    link_text: String(b.link_text || '').trim(),
+    link_url: String(b.link_url || '').trim(),
+    theme: b.theme || 'blue',
+    sort: parseInt(b.sort, 10) || 0,
+    active: b.active !== false,
+  };
+  if (!row.title) throw new Error('标题不能为空');
+  if (IS_DEMO_MODE) {
+    const list = bannerDemoList();
+    if (b.id) {
+      const i = list.findIndex(x => x.id === b.id);
+      if (i >= 0) list[i] = Object.assign({}, list[i], row); else list.push(Object.assign({ id: b.id }, row));
+    } else {
+      list.push(Object.assign({ id: 'b' + Date.now() }, row));
+    }
+    bannerDemoSave(list);
+    return;
+  }
+  if (b.id) {
+    const { error } = await supabaseClient.from('site_banners').update(row).eq('id', b.id);
+    if (error) throw error;
+  } else {
+    row.created_by = currentUser ? currentUser.id : null;
+    const { error } = await supabaseClient.from('site_banners').insert(row);
+    if (error) throw error;
+  }
+}
+/** 管理员用：删除轮播 */
+async function adminDeleteBanner(id) {
+  if (IS_DEMO_MODE) {
+    bannerDemoSave(bannerDemoList().filter(x => x.id !== id));
+    return;
+  }
+  const { error } = await supabaseClient.from('site_banners').delete().eq('id', id);
+  if (error) throw error;
+}

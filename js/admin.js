@@ -17,7 +17,7 @@ let currentContentType = 'puzzles';
   $('adminPanel').classList.remove('hidden');
 
   // 主 Tab
-  const sections = { review: $('adminReview'), content: $('adminContent'), teams: $('adminTeams'), users: $('adminUsers') };
+  const sections = { review: $('adminReview'), content: $('adminContent'), teams: $('adminTeams'), users: $('adminUsers'), banners: $('adminBanners') };
   const openAdminTab = (key) => {
     if (!sections[key]) key = 'review';
     document.querySelectorAll('#adminPanel > .auth-tabs .auth-tab').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === key));
@@ -27,6 +27,7 @@ let currentContentType = 'puzzles';
     if (key === 'content') loadContent();
     if (key === 'teams') loadTeamAdmin();
     if (key === 'users') loadUsers();
+    if (key === 'banners') loadBannersAdmin();
   };
   document.querySelectorAll('#adminPanel > .auth-tabs .auth-tab').forEach(btn => {
     btn.onclick = () => openAdminTab(btn.getAttribute('data-tab'));
@@ -158,6 +159,62 @@ async function loadTeamAdmin() {
     });
   } catch (e) {
     box.innerHTML = `<div class="empty-state">加载失败：${escapeHtml(e.message || e)}</div>`;
+  }
+}
+
+/** 加载首页轮播管理（新增 / 修改 / 删除） */
+async function loadBannersAdmin() {
+  const box = $('bannerList');
+  if (!box) return;
+  box.innerHTML = '<div class="loading">加载中…</div>';
+  try {
+    const list = await adminFetchBanners();
+    const rowHtml = (b) => '<div class="banner-admin-row" data-id="' + escapeHtml(b.id || '') + '">' +
+      '<div class="banner-admin-grid">' +
+        '<label>标题<input data-f="title" value="' + escapeHtml(b.title || '') + '"></label>' +
+        '<label>副标题<input data-f="subtitle" value="' + escapeHtml(b.subtitle || '') + '"></label>' +
+        '<label class="wide">正文<input data-f="body" value="' + escapeHtml(b.body || '') + '"></label>' +
+        '<label>按钮文字<input data-f="link_text" value="' + escapeHtml(b.link_text || '') + '"></label>' +
+        '<label>按钮链接<input data-f="link_url" value="' + escapeHtml(b.link_url || '') + '"></label>' +
+        '<label>主题<select data-f="theme">' + ['blue', 'cyan', 'amber', 'green', 'violet'].map(t =>
+          '<option value="' + t + '"' + ((b.theme || 'blue') === t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
+        '<label>排序<input data-f="sort" type="number" value="' + (+b.sort || 0) + '"></label>' +
+        '<label class="banner-admin-chk"><input data-f="active" type="checkbox"' + (b.active !== false ? ' checked' : '') + '> 启用</label>' +
+      '</div>' +
+      '<div class="banner-admin-ops"><button class="btn btn-primary btn-sm" data-save>保存</button>' +
+      '<button class="btn btn-ghost btn-sm" data-del>🗑️ 删除</button></div></div>';
+    box.innerHTML = (list.length ? list.map(rowHtml).join('') : '<div class="empty-state">暂无轮播内容，点击下方新增</div>') +
+      '<div class="banner-admin-actions"><button class="btn btn-ghost btn-sm" id="bannerAddBtn">＋ 新增轮播</button></div>';
+    const readRow = (row) => {
+      const val = (f) => { const el = row.querySelector('[data-f="' + f + '"]'); return el ? (el.type === 'checkbox' ? el.checked : el.value) : ''; };
+      return { id: row.getAttribute('data-id') || '', title: val('title'), subtitle: val('subtitle'), body: val('body'),
+        link_text: val('link_text'), link_url: val('link_url'), theme: val('theme'), sort: val('sort'), active: val('active') };
+    };
+    const bindRow = (row) => {
+      row.querySelector('[data-save]').onclick = async () => {
+        try { await adminSaveBanner(readRow(row)); showToast('已保存'); loadBannersAdmin(); }
+        catch (e) { showToast('保存失败：' + (e.message || e)); }
+      };
+      row.querySelector('[data-del]').onclick = async () => {
+        if (!row.getAttribute('data-id')) { row.remove(); return; }
+        if (!confirm('确定删除这条轮播内容？')) return;
+        try { await adminDeleteBanner(row.getAttribute('data-id')); showToast('已删除'); loadBannersAdmin(); }
+        catch (e) { showToast('删除失败：' + (e.message || e)); }
+      };
+    };
+    box.querySelectorAll('.banner-admin-row').forEach(bindRow);
+    const addBtn = $('bannerAddBtn');
+    if (addBtn) addBtn.onclick = () => {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = rowHtml({ title: '', subtitle: '', body: '', link_text: '', link_url: '', theme: 'blue', sort: list.length + 1, active: true });
+      const row = wrap.firstElementChild;
+      row.setAttribute('data-id', '');
+      box.insertBefore(row, box.querySelector('.banner-admin-actions'));
+      bindRow(row);
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+  } catch (e) {
+    box.innerHTML = '<div class="empty-state">加载失败：' + escapeHtml(e.message || e) + '</div>';
   }
 }
 

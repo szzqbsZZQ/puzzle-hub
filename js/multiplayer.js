@@ -43,6 +43,15 @@ const MP_GAME_META = {
 };
 const MP_GAME_NAMES = Object.fromEntries(Object.entries(MP_GAME_META).map(([k, v]) => [k, v.name]));
 const MP_GAME_LOGOS = Object.fromEntries(Object.entries(MP_GAME_META).map(([k, v]) => [k, v.logo]));
+/* 桌游矢量图标（替代 emoji 表情，统一蓝色系视觉） */
+const MP_GAME_ICONS = {
+  splendor: 'assets/games/splendor.svg', stoneage: 'assets/games/stoneage.svg',
+  carcassonne: 'assets/games/carcassonne.svg', wingspan: 'assets/games/wingspan.svg',
+  lightup: 'assets/games/lightup.svg',
+};
+function gameIconImg(key, cls) {
+  return '<img class="game-ico ' + (cls || '') + '" src="' + (MP_GAME_ICONS[key] || MP_GAME_ICONS.splendor) + '" alt="" loading="lazy">';
+}
 const MP_SEAT_COLORS = ['#2f9e44', '#1971c2', '#e8590c', '#9c36b5', '#c92a2a'];
 
 // 桌游目录：仅陈列已上线的桌游（未上线的一律不展示）
@@ -105,15 +114,19 @@ let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃�
   try {
     mpLightupList = await fetchLightupPuzzles();
     mpLightupList.sort((a, b) => (a.number || 999) - (b.number || 999));
-    const sel = $('mpLightupLevel');
-    if (sel) sel.innerHTML = mpLightupList.map((l, i) =>
-      `<option value="${l.id}">${l.number || i + 1}. ${escapeHtml(l.title)}（${l.size}×${l.size}）</option>`).join('');
+    const sel = $('mpLightupSize');
+    if (sel) {
+      const sizes = Array.from(new Set(mpLightupList.map(l => +l.size || (l.grid ? l.grid.length : 6))))
+        .filter(n => n >= 4).sort((a, b) => a - b);
+      const list = sizes.length ? sizes : [5, 6, 8, 10];
+      sel.innerHTML = list.map(n => `<option value="${n}">${n}×${n}${n >= 8 ? ' · 大棋盘' : ''}</option>`).join('');
+      if (list.indexOf(8) >= 0) sel.value = '8'; // 联机默认大一点的盘面
+    }
   } catch (e) {}
   onGameSelectChange();
-  // 仅在房间页（联机大厅页，或独立页 mode=room）自动恢复上次主持的房间；
-  // 点灯单人页 / 独立桌游页不得把旧的房间界面（默认显示璀璨宝石）挂到页面底部。
-  const _pageName = (location.pathname.split('/').pop() || '').toLowerCase();
-  const _allowRoomRestore = _pageName === 'multiplayer.html' || new URLSearchParams(location.search).get('mode') === 'room';
+  // 仅显式进入房间页（play.html?mode=room）时才自动恢复上次主持的房间；
+  // 点灯单人页/独立桌游页不得挂出旧房间界面；联机大厅页改为在「最近进入的房间」里手动返回。
+  const _allowRoomRestore = new URLSearchParams(location.search).get('mode') === 'room';
   // 房主刷新后自动回到自己主持的房间与对局（无需手动点返回）
   if (_allowRoomRestore && !mpRoom) {
     try {
@@ -152,7 +165,7 @@ function renderGamePicker() {
     '<button type="button" class="mp-game-tile ' + x.css + '" data-game="' + x.key + '">' +
       '<div class="mp-tile-cover">' +
         '<span class="mp-tile-badge is-new">' + escapeHtml(x.badge) + '</span>' +
-        '<span class="mp-tile-art">' + x.emoji + '</span>' +
+        '<span class="mp-tile-art">' + gameIconImg(x.key, 'game-ico-xl') + '</span>' +
         '<span class="mp-tile-en">' + escapeHtml(x.sub || '') + '</span>' +
       '</div>' +
       '<div class="mp-tile-info">' +
@@ -177,13 +190,13 @@ function selectGame(key, silent) {
   mpPickedGame = key;
   const meta = MP_GAME_META[key];
   if ($('mpGameSelect')) $('mpGameSelect').value = key;
-  if ($('mpChosenCover')) $('mpChosenCover').textContent = meta.logo;
+  if ($('mpChosenCover')) $('mpChosenCover').innerHTML = gameIconImg(key, 'game-ico-xl');
   if ($('mpChosenTitle')) $('mpChosenTitle').textContent = meta.name;
   if ($('mpChosenSub')) $('mpChosenSub').textContent = meta.min + '–' + meta.max + ' 人 · ' + meta.cat + ' · ' + meta.tag;
   if ($('mpCreateGameName')) $('mpCreateGameName').textContent = meta.logo + ' ' + meta.name;
   if ($('mpChosenBanner')) $('mpChosenBanner').className = 'mp-chosen-banner panel ' + meta.css;
   // 房间页顶部标题/图标同步所选游戏（play.html?mode=room&game=lightup 之前会停留成默认的璀璨宝石）
-  if ($('mpRoomLogo')) $('mpRoomLogo').textContent = meta.logo;
+  if ($('mpRoomLogo')) $('mpRoomLogo').innerHTML = gameIconImg(key, 'game-ico-sm');
   if ($('mpRoomGame')) $('mpRoomGame').textContent = meta.name;
   onGameSelectChange();
   if (!silent) showSetup();
@@ -198,8 +211,18 @@ function onGameSelectChange() {
 }
 
 /* ---------- 房间记忆与 6 小时空闲自动刷新 ---------- */
+const MP_RECENT_KEY = 'ph_mp_recent_rooms';
 function mpSaveRoom(code, game) {
-  try { localStorage.setItem(MP_ROOM_KEY, JSON.stringify({ code: code, game: game, at: Date.now() })); } catch (e) {}
+  try {
+    const item = { code: code, game: game, at: Date.now() };
+    localStorage.setItem(MP_ROOM_KEY, JSON.stringify(item));
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(MP_RECENT_KEY) || '[]'); } catch (e) {}
+    if (!Array.isArray(list)) list = [];
+    list = list.filter(x => x && x.code && String(x.code).toUpperCase() !== String(code).toUpperCase());
+    list.unshift(item);
+    localStorage.setItem(MP_RECENT_KEY, JSON.stringify(list.slice(0, 6)));
+  } catch (e) {}
 }
 function mpClearRoom() {
   try { localStorage.removeItem(MP_ROOM_KEY); } catch (e) {}
@@ -236,15 +259,31 @@ function renderRecentRoom() {
   const panel = $('mpRecentPanel');
   const box = $('mpRecentRoom');
   if (!panel || !box) return;
-  let info = null;
-  try { info = JSON.parse(localStorage.getItem(MP_ROOM_KEY) || 'null'); } catch (e) {}
-  if (!info || !info.code) { panel.style.display = 'none'; return; }
-  const meta = MP_GAME_META[info.game] || MP_GAME_META.splendor;
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(MP_RECENT_KEY) || '[]'); } catch (e) {}
+  if (!Array.isArray(list)) list = [];
+  if (!list.length) {
+    // 兼容旧版单条记录
+    try {
+      const info = JSON.parse(localStorage.getItem(MP_ROOM_KEY) || 'null');
+      if (info && info.code) list = [info];
+    } catch (e) {}
+  }
+  const now = Date.now();
+  list = list.filter(x => x && x.code).slice(0, 5);
+  if (!list.length) { panel.style.display = 'none'; return; }
   panel.style.display = '';
-  box.innerHTML = '<div class="mp-recent-row"><span>' + meta.logo + ' ' + escapeHtml(meta.name) +
-    ' · 房间号 <strong>' + escapeHtml(info.code) + '</strong> · ' + timeAgo(info.at) + '进入</span>' +
-    '<button class="btn btn-primary btn-sm" id="mpReturnRoomBtn">↩ 返回该房间</button></div>';
-  $('mpReturnRoomBtn').onclick = () => returnToRoom(info.code);
+  box.innerHTML = list.map((info) => {
+    const meta = MP_GAME_META[info.game] || MP_GAME_META.splendor;
+    const canRestore = !!mpCanRestore(info.code);
+    return '<div class="mp-recent-row"><span>' + meta.logo + ' ' + escapeHtml(meta.name) +
+      ' · 房间号 <strong>' + escapeHtml(info.code) + '</strong> · ' + timeAgo(info.at) + '进入' +
+      (canRestore ? ' · <em class="mp-recent-saved">可恢复原对局</em>' : '') + '</span>' +
+      '<button class="btn btn-primary btn-sm mp-return-room-btn" data-code="' + escapeHtml(info.code) + '">↩ 返回该房间</button></div>';
+  }).join('');
+  box.querySelectorAll('.mp-return-room-btn').forEach(btn => {
+    btn.onclick = () => returnToRoom(btn.getAttribute('data-code'));
+  });
 }
 function returnToRoom(code) {
   const snap = mpCanRestore(code);
@@ -285,7 +324,7 @@ function restoreHostRoom(snap) {
   bindRoomEvents();
   enterRoomUI();
   $('mpRoomCode').textContent = snap.code;
-  $('mpRoomLogo').textContent = meta.logo;
+  $('mpRoomLogo').innerHTML = gameIconImg(mpGameType, 'game-ico-sm');
   $('mpRoomGame').textContent = meta.name;
   $('mpTransport').textContent = '连接中…';
   $('mpRoomNick').value = mpMe.name;
@@ -351,7 +390,7 @@ function createRoom() {
   // 立即显示房间码与界面，不等待 Realtime 订阅完成
   enterRoomUI();
   $('mpRoomCode').textContent = code;
-  $('mpRoomLogo').textContent = meta.logo;
+  $('mpRoomLogo').innerHTML = gameIconImg(mpGameType, 'game-ico-sm');
   $('mpRoomGame').textContent = meta.name;
   $('mpTransport').textContent = '连接中…';
   $('mpRoomNick').value = name;
@@ -480,7 +519,7 @@ function bindRoomEvents() {
         mpSeats = Array.isArray(d.seats) ? d.seats : [];
         mpMySeat = mpSeats.findIndex(s => s.sid === mpRoom.sid);
         const meta = MP_GAME_META[mpGameType] || MP_GAME_META.splendor;
-        $('mpRoomLogo').textContent = meta.logo;
+        $('mpRoomLogo').innerHTML = gameIconImg(mpGameType, 'game-ico-sm');
         $('mpRoomGame').textContent = meta.name;
         mpGameInfoGot = true;
         stopJoinRetry();
@@ -730,10 +769,15 @@ function hostStart() {
   const game = mpGameType;
   let payload = {};
   if (game === 'lightup') {
-    const sel = $('mpLightupLevel');
-    const pid = sel ? sel.value : '';
-    const puzzle = mpLightupList.find(l => l.id === pid) || mpLightupList[0];
-    payload = { puzzle: puzzle || null };
+    // 联机点灯：按选定盘面大小，从对应编号题库中随机抽一题（编号随机）
+    const sizeSel = $('mpLightupSize');
+    const want = sizeSel ? +sizeSel.value : 8;
+    const sizeOf = (l) => +l.size || (l.grid ? l.grid.length : 0);
+    let pool = mpLightupList.filter(l => sizeOf(l) === want);
+    if (!pool.length) pool = mpLightupList.filter(l => sizeOf(l) === 6);
+    if (!pool.length) pool = mpLightupList;
+    const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+    payload = { puzzle: pick || null };
   }
   mpLastPayload = payload;
   mpSaveSnapshot(payload);

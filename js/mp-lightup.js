@@ -82,7 +82,7 @@
         }).join('') +
         '</div>';
 
-      html += '<div class="lu-board lu-race-board" style="grid-template-columns:repeat(' + n + ', 1fr)">';
+      html += '<div class="lu-board lu-race-board" style="grid-template-columns:repeat(' + n + ', 1fr); --cols:' + n + '; --rows:' + n + '">';
       for (var r = 0; r < n; r++) {
         for (var c = 0; c < n; c++) {
           var cell = grid[r][c];

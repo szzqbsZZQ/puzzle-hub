@@ -283,7 +283,7 @@ function drawBoard() {
   const box = $('ppBoard');
   const R = PP.grid.length, C = PP.grid[0] ? PP.grid[0].length : R;
   const lit = computeLit(PP.grid, PP.bulbs);
-  let html = '<div class="lu-board pp-board" style="grid-template-columns:repeat(' + C + ', 1fr)">';
+  let html = '<div class="lu-board pp-board" style="grid-template-columns:repeat(' + C + ', 1fr); --cols:' + C + '; --rows:' + R + '">';
   for (let r = 0; r < R; r++) {
     for (let c = 0; c < C; c++) {
       const cell = PP.grid[r][c];
@@ -309,22 +309,6 @@ function drawBoard() {
     if (PP.grid[r][c].type === 'white') { white++; if (lit.has(r + ',' + c)) litCnt++; }
   }
   $('ppLitInfo').textContent = '已点亮 ' + litCnt + ' / ' + white;
-
-  // 右侧灯位列表（参考图1的钓线卡片）
-  const slots = $('ppSlotList');
-  const totalSlots = Math.max(9, Math.min(12, PP.order.length));
-  let sh = '';
-  for (let i = 0; i < totalSlots; i++) {
-    const key = PP.order[i];
-    if (key) {
-      const [r, c] = key.split(',').map(Number);
-      sh += `<button class="pp-slot filled" data-key="${key}"><span class="pp-slot-num">${i + 1}</span><span class="pp-slot-body"><strong>第 ${i + 1} 盏灯</strong><small>R${r + 1} · C${c + 1}</small></span></button>`;
-    } else {
-      sh += `<div class="pp-slot"><span class="pp-slot-num q">?</span><span class="pp-slot-body"><strong>灯位 ${String(i + 1).padStart(2, '0')}</strong><small>待放置</small></span></div>`;
-    }
-  }
-  slots.innerHTML = sh;
-  slots.querySelectorAll('.pp-slot.filled').forEach(el => el.onclick = () => removeBulb(el.getAttribute('data-key')));
 }
 
 function checkAnswer() {
@@ -450,7 +434,7 @@ function restartGame() {
 }
 function mountGame() {
   const meta = GAME_META[PP.game] || GAME_META.splendor;
-  $('pgLogo').textContent = meta.logo;
+  $('pgLogo').innerHTML = (typeof gameIconImg === 'function') ? gameIconImg(PP.game, 'game-ico-xl') : meta.logo;
   $('pgTitle').textContent = meta.title;
   $('pgDesc').textContent = meta.desc + (PP.local ? ' · 👥 ' + PP.local.count + ' 人本地同屏' : '');
   $('pgRulesBody').innerHTML = GAME_RULES_HTML[PP.game] || '';
