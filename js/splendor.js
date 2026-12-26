@@ -691,11 +691,18 @@
     function requireChips(req) {
       return COLOR_KEYS.filter(k => req[k] > 0).map(k => gemChip(k, req[k])).join('');
     }
+    /* 内联矢量图标：贵族皇冠 / 发展卡牌（替代 emoji，避免与宝石混淆） */
+    const SVG_CROWN = '<svg class="sg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18L22.5 7l-5.5 4L12 4 7 11 1.5 7 3 18z" fill="currentColor"/><rect x="4" y="19" width="16" height="2" rx="1" fill="currentColor"/></svg>';
+    const SVG_CARD = '<svg class="sg-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="13" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19 6l1 1v13a2 2 0 0 1-2 2H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="13" r="2.2" fill="currentColor"/></svg>';
+    function discBadge(k, n) {
+      const g = GEM_MAP[k] || { color: '#94a3b8', name: k };
+      return '<span class="sg-disc-chip" style="--dc:' + g.color + (n ? '' : ';opacity:.28') + '" title="' + g.name + '折扣 ×' + n + '">' + n + '</span>';
+    }
     function cardHtml(card, idx, ctx) {
       const where = ctx.where; // 'market' | 'reserved' | 'noble'
       if (where === 'noble') {
         return '<div class="sg-noble ' + (ctx.claimed ? 'sg-noble-claimed' : '') + '">' +
-          '<div class="sg-noble-head"><span class="sg-noble-pts">👑 +' + card.points + '</span></div>' +
+          '<div class="sg-noble-head"><span class="sg-noble-pts">' + SVG_CROWN + ' +' + card.points + '</span></div>' +
           (card.name ? '<div class="sg-noble-name">' + esc(card.name) + '</div>' : '') +
           '<div class="sg-noble-req">需要 ' + requireChips(card.require) + '</div>' +
           (ctx.claimed ? '<div class="sg-noble-tag">已获得</div>' : '') + '</div>';
@@ -844,21 +851,29 @@
             { name: playerName, isCur: true, seat: player, score: scoreOf('player') },
             { name: oppLabel, isCur: false, seat: ai, score: scoreOf('ai') },
           ];
-      const overviewHtml = '<div class="sg-overview"><div class="sg-overview-title">玩家资源总览 <span class="sg-sub">上排 · 发展卡折扣 ｜ 下排 · 手持宝石</span></div>' +
+      const overviewHtml = '<div class="sg-overview"><div class="sg-overview-title">玩家资源总览 <span class="sg-sub">左 · 贵族 ｜ 中 · 发展卡折扣（小卡片） / 手持宝石 ｜ 右 · 已预定发展卡</span></div>' +
         overviewSeats.map(s => {
           const d = {}; COLOR_KEYS.forEach(k => d[k] = 0);
           (s.seat.cards || []).forEach(c => { if (c.discount) d[c.discount] = (d[c.discount] || 0) + 1; });
-          const reservedN = ((s.seat.reserved || []).length);
+          const reserved = (s.seat.reserved || []);
+          const reservedN = reserved.length;
           const nobles = (s.seat.nobles || []);
           const nobleText = nobles.length ? nobles.map(n => n.name || '贵族卡').join('、') : '无';
+          const reservedCards = reserved.map(c => {
+            const col = GEM_MAP[c.discount] ? GEM_MAP[c.discount].color : '#64748b';
+            return '<span class="sg-ov-card" style="--dc:' + col + '" title="预定发展卡：' + c.points + ' 分 · ' + (c.tier ? 'Lv.' + c.tier : '') + '">' +
+              '<b>' + c.points + '</b><i>' + (c.tier ? 'Lv' + c.tier : '') + '</i></span>';
+          }).join('');
           return '<div class="sg-overview-row ' + (s.isCur ? 'is-me' : '') + '">' +
             '<div class="sg-overview-who">' + esc(s.name) + ' <b>' + s.score + ' 分</b>' +
-              '<div class="sg-overview-extra">🎴 预定发展卡 ' + reservedN + '/3 · 👑 贵族卡 ' + nobles.length + ' 张' +
-              (nobles.length ? '：' + esc(nobleText) : '') + '</div></div>' +
+              '<div class="sg-overview-extra">' + SVG_CROWN + ' 贵族卡 ' + nobles.length + ' 张' + (nobles.length ? '：' + esc(nobleText) : '（无）') + '</div></div>' +
             '<div class="sg-overview-cols">' +
-              '<div class="sg-overview-line">' + COLOR_KEYS.map(k => gemChip(k, d[k] || 0)).join('') + '</div>' +
-              '<div class="sg-overview-line">' + GEM_KEYS.map(k => gemChip(k, (s.seat.gems && s.seat.gems[k]) || 0)).join('') + '</div>' +
-            '</div></div>';
+              '<div class="sg-overview-line sg-overview-disc" title="发展卡折扣（小卡片数量）">' + COLOR_KEYS.map(k => discBadge(k, d[k] || 0)).join('') + '</div>' +
+              '<div class="sg-overview-line" title="手持宝石">' + GEM_KEYS.map(k => gemChip(k, (s.seat.gems && s.seat.gems[k]) || 0)).join('') + '</div>' +
+            '</div>' +
+            '<div class="sg-overview-reserved"><span class="sg-ovr-label">' + SVG_CARD + ' 预定 ' + reservedN + '/3</span>' +
+              (reservedCards || '<span class="sg-empty-hint">暂无预定</span>') + '</div>' +
+            '</div>';
         }).join('') + '</div>';
 
       contentEl.innerHTML =
@@ -873,7 +888,7 @@
           '</div>' +
 
           '<div class="sg-section sg-noble-section">' +
-            '<div class="sg-section-title">👑 贵族卡 <span class="sg-sub">本局 3 张 · 满足条件自动获得 +3 分</span></div>' +
+            '<div class="sg-section-title"><span class="sg-ico-crown">' + SVG_CROWN + '</span> 贵族卡 <span class="sg-sub">本局 3 张 · 满足条件自动获得 +3 分</span></div>' +
             '<div class="sg-nobles">' + nobleHtml + '</div>' +
           '</div>' +
 

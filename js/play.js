@@ -560,12 +560,6 @@ async function onStandaloneGameEnd(result, gameName) {
     newPuzzle(AkariGen.randomCode(), PP.cols, null, PP.rows);
     showToast(PP.cols + '×' + PP.rows + ' 挑战开始，计时已启动 ⏱️');
   };
-  $('pprUploadBtn').onclick = () => {
-    if (!PP.solved) { showToast('请先完成当前题目，再上传成绩'); return; }
-    saveSoloRecord(PP.elapsedMs, PP.code);
-    renderSoloRank();
-    showToast('成绩已上传：' + fmtPrecise(PP.elapsedMs));
-  };
   $('pprLoginBtn').onclick = () => { location.href = 'login.html'; };
 
   const number = params.get('number');

@@ -49,8 +49,14 @@ const MP_GAME_ICONS = {
   carcassonne: 'assets/games/carcassonne.svg', wingspan: 'assets/games/wingspan.svg',
   lightup: 'assets/games/lightup.svg',
 };
+/* 原版桌游封面（用于联机大厅卡片与房间图标） */
+const MP_COVERS = {
+  splendor: 'assets/games/cover_splendor.png', stoneage: 'assets/games/cover_stoneage.jpg',
+  carcassonne: 'assets/games/cover_carcassonne.jpg', wingspan: 'assets/games/cover_wingspan.jpg',
+};
 function gameIconImg(key, cls) {
-  return '<img class="game-ico ' + (cls || '') + '" src="' + (MP_GAME_ICONS[key] || MP_GAME_ICONS.splendor) + '" alt="" loading="lazy">';
+  const src = MP_COVERS[key] || MP_GAME_ICONS[key] || MP_GAME_ICONS.splendor;
+  return '<img class="game-ico ' + (cls || '') + '" src="' + src + '" alt="" loading="lazy">';
 }
 const MP_SEAT_COLORS = ['#2f9e44', '#1971c2', '#e8590c', '#9c36b5', '#c92a2a'];
 
@@ -77,6 +83,14 @@ let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃�
   currentUser = await getSession();
   currentProfile = currentUser ? await getMyProfile() : null;
   mpMe = netIdentity(currentUser, currentProfile);
+
+  // 仅在联机大厅页 / 房间页初始化房间逻辑。
+  // 点灯/桌游独立页也会加载本脚本，而独立的点灯题目码参数也叫 code（6 位），
+  // 若不拦截会被误当作房间码自动 joinRoom，把「璀璨宝石」房间界面挂到点灯页下面。
+  const _pgName0 = (location.pathname.split('/').pop() || '').toLowerCase();
+  const _mode0 = new URLSearchParams(location.search).get('mode') || '';
+  const IS_ROOM_PAGE = _pgName0 === 'multiplayer.html' || _mode0 === 'room';
+  if (!IS_ROOM_PAGE) return;
 
   $('mpCreateBtn').onclick = createRoom;
   $('mpJoinBtn').onclick = joinRoom;
@@ -165,7 +179,7 @@ function renderGamePicker() {
     '<button type="button" class="mp-game-tile ' + x.css + '" data-game="' + x.key + '">' +
       '<div class="mp-tile-cover">' +
         '<span class="mp-tile-badge is-new">' + escapeHtml(x.badge) + '</span>' +
-        '<span class="mp-tile-art">' + gameIconImg(x.key, 'game-ico-xl') + '</span>' +
+        '<img class="mp-tile-cover-img" src="' + (MP_COVERS[x.key] || MP_GAME_ICONS[x.key]) + '" alt="' + escapeHtml(x.title) + ' 封面" loading="lazy">' +
         '<span class="mp-tile-en">' + escapeHtml(x.sub || '') + '</span>' +
       '</div>' +
       '<div class="mp-tile-info">' +

@@ -304,7 +304,7 @@
       const deck = shuffle(BIRDS.map(b => b.id));
       const feeder = [];
       for (let i = 0; i < 5; i++) feeder.push(FOODS[Math.floor(Math.random() * FOODS.length)].key);
-      return {
+      const st = {
         round: 1, turn: 0, phase: 'setup', // setup | action | play_bird | choose_food | choose_draw | swap | over
         cube: null, // 当前行动方块所在栖息地行（0森林 1草原 2湿地），无行动时为空
         deck: deck,
@@ -321,6 +321,9 @@
         log: [],
         ended: false,
       };
+      // 默认给人类玩家填入合法的推荐开局（留 4 鸟弃 4 食 + 首张奖励卡），可再手动调整，避免卡在“确认开局”
+      st.players.forEach(p => { if (!p.isAI) autoSetup(p); });
+      return st;
     }
 
     /* ---------- 食物支付 / 骰塔 ----------
@@ -709,6 +712,8 @@
       state.players.forEach(p => { p.actionsUsed = 0; });
       state.turn = 0;
       state.phase = 'action';
+      // 原版：每轮结束时弃掉供应区全部明牌并重新翻 3 张
+      state.tray = [];
       refillTray();
       log('— 第 ' + state.round + ' 回合开始（' + ROUND_ACTIONS[state.round - 1] + ' 次行动）—');
       if (local) localHandover('第 ' + state.round + ' 回合开始（' + ROUND_ACTIONS[state.round - 1] + ' 次行动）');
@@ -1154,6 +1159,23 @@
         ? '🖐️ 点击鸟牌选择保留 · 点击食物选择弃置（弃食数 = 留鸟数）　' + foodBar
         : '🖐️ 手牌（' + me.hand.length + '）· 食物：' + foodBar + (local ? '' : ' · 对手食物 ' + oppFood);
 
+      // 四轮目标计分板：开局即公布全部 4 轮目标；已结算轮次显示各玩家得分，当前轮显示实时达成值
+      const goalBoardHtml = '<div class="ws-goal-board">' + state.goalOrder.map((gk, gi) => {
+        const gg = GOALS.find(x => x.key === gk) || { name: gk, desc: '' };
+        const past = state.phase === 'over' || state.round > gi + 1;
+        const cur = state.phase !== 'over' && state.round === gi + 1;
+        const vals = state.players.map(p => {
+          const rec = (p.goalScores || []).filter(x => x.key === gk);
+          const last = rec.length ? rec[rec.length - 1] : null;
+          const v = goalValue(p, gk);
+          return '<span class="ws-gb-pl' + (past && last && last.pts > 0 ? ' scored' : '') + '">' +
+            esc(p.name) + (past && last ? ' +' + last.pts + '分（达成' + last.value + '）' : ' · 达成 ' + v) + '</span>';
+        }).join('');
+        return '<div class="ws-gb-item' + (cur ? ' cur' : '') + (past ? ' done' : '') + '" title="' + esc(gg.desc || '') + '">' +
+          '<div class="ws-gb-head"><span class="ws-gb-round">R' + (gi + 1) + '</span><b>' + esc(gg.name) + '</b>' +
+          (past ? '<i class="ws-gb-tag done">已结算</i>' : cur ? '<i class="ws-gb-tag cur">本轮</i>' : '<i class="ws-gb-tag">待进行</i>') + '</div>' +
+          '<div class="ws-gb-vals">' + vals + '</div></div>';
+      }).join('') + '</div>';
       const content = mount.querySelector('.ws-root-content') || (() => {
         mount.innerHTML = '<div class="ws-root-content"></div>';
         return mount.querySelector('.ws-root-content');
@@ -1163,6 +1185,7 @@
           scorebarHtml +
           oppRowHtml +
           '<div class="ws-goal">🎯 第 ' + state.round + '/4 回合 · 本轮目标：<b>' + goal.name + '</b> · ' + goal.desc + '（每人 ' + limit + ' 次行动）</div>' +
+          goalBoardHtml +
           '<div class="ws-public">' +
             '<div class="ws-feeder"><div class="ws-pub-title">🎲 喂食器（' + state.feeder.length + ' 骰）</div><div class="ws-dice">' + feederHtml + '</div></div>' +
             '<div class="ws-tray"><div class="ws-pub-title">🃏 鸟类供应区（牌库 ' + state.deck.length + '）</div><div class="ws-tray-cards">' + trayHtml + '</div></div>' +

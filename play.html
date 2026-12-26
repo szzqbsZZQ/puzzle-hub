@@ -31,7 +31,7 @@
   <main class="container play-main">
     <!-- 顶部工具条 -->
     <div class="pp-topbar">
-      <a href="index.html" class="btn btn-ghost btn-sm">← 返回首页</a>
+      <a href="index.html" class="btn btn-ghost btn-sm" id="ppHomeBtn">← 返回主页</a>
       <div class="pp-top-actions">
         <button class="pp-icon-btn" id="ppShareBtn" title="一键复制邀请链接">🔗</button>
         <button class="pp-icon-btn" id="ppRulesBtn" title="玩法规则">❓</button>
@@ -202,9 +202,9 @@
         <button class="ppr-seg-btn" data-size="10">10×10</button>
       </div>
       <div class="ppr-actions">
-        <button class="btn btn-primary" id="pprStartBtn">开始 5×5 挑战</button>
-        <button class="btn btn-ghost" id="pprUploadBtn">上传成绩</button>
+        <button class="btn btn-primary" id="pprStartBtn" style="flex:1">开始 5×5 挑战</button>
       </div>
+      <div class="ppr-sub" style="margin:6px 0 10px">完成盘面后成绩自动上传 / 记录，无需手动上传</div>
       <div class="ppr-seg" id="pprStatTabs">
         <button class="ppr-seg-btn active" data-stat="Best">Best</button>
         <button class="ppr-seg-btn" data-stat="MO3">MO3</button>
