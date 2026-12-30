@@ -216,8 +216,9 @@ class NetRoom {
     let changed = false;
     Object.keys(this._peers).forEach((id) => {
       const p = this._peers[id];
-      // 主动离开的席位保留 65 秒（略大于房主的 60 秒宽限），在线心跳仍按 9 秒清理
-      const ttl = p.byeAt ? 65000 : 9000;
+      // 主动离开的席位保留 65 秒（略大于房主的 60 秒宽限）；
+      // 在线心跳放宽到 25 秒，给刷新页面/切网重连留足时间，避免误判掉线
+      const ttl = p.byeAt ? 65000 : 25000;
       if (now - p.lastSeen > ttl) { delete this._peers[id]; changed = true; }
     });
     if (changed) this._emitPeers();
