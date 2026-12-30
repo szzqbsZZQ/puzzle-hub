@@ -192,7 +192,9 @@ function buildNavMenus() {
     more.className = 'nav-dropdown';
     actions.insertBefore(more, actions.firstChild);
   }
-  const here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  // 兼容房间子级路径 multiplayer.html/XXXXXX：取路径中的 .html 文件名而非最后一段
+  const segs = location.pathname.split('/').filter(Boolean);
+  const here = (segs.find(s => /\.html$/i.test(s)) || 'index.html').toLowerCase();
   const links = [
     ['index.html', '🏠', '首页'],
     ['puzzles.html', '🧩', '解谜'],

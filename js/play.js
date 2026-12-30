@@ -411,7 +411,8 @@ function submitCode() {
 function shareLink() {
   if (PP.mode === 'room') {
     const code = $('mpRoomCode') ? $('mpRoomCode').textContent : '';
-    copyText(location.origin + location.pathname + '?mode=room&code=' + code + '&game=' + (mpGameType || ''), '房间邀请链接已复制，发给好友即可进入同一房间 🔗');
+    const base = location.pathname.replace(/[^/]*$/, '');
+    copyText(location.origin + base + 'multiplayer.html/' + code, '房间链接已复制，发给好友即可进入同一房间 🔗');
     return;
   }
   copyText(location.href, PP.mode === 'puzzle' ? '题目邀请链接已复制，好友打开可挑战同一道题 🔗' : '游戏链接已复制，发给好友一起玩 🔗');

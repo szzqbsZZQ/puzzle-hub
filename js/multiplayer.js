@@ -93,15 +93,14 @@ let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃�
   if (!IS_ROOM_PAGE) return;
 
   $('mpCreateBtn').onclick = createRoom;
-  $('mpJoinBtn').onclick = joinRoom;
+  $('mpJoinBtn').onclick = () => joinRoom(false);
   $('mpCopyCode').onclick = copyCode;
   const inviteBtn = $('mpCopyInvite');
   if (inviteBtn) inviteBtn.onclick = () => {
     const code = $('mpRoomCode').textContent;
-    const url = location.origin + location.pathname.replace(/[^/]*$/, '') + 'play.html?mode=room&code=' + code + '&game=' + (mpGameType || '');
-    copyText(url, '邀请链接已复制，好友打开即可加入房间 🔗');
+    copyText(mpRoomUrl(code), '房间链接已复制，好友打开即可进入房间 🔗');
   };
-  $('mpLeaveBtn').onclick = leaveRoom;
+  $('mpLeaveBtn').onclick = () => leaveRoom(false);
   $('mpStartBtn').onclick = hostStart;
   $('mpRoomNick').oninput = onNickInput;
   $('mpTimerSwitch').onclick = onTimerSwitch;
@@ -109,18 +108,19 @@ let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃�
   if ($('mpGameGrid')) initPicker();
   else if ($('mpGameSelect')) $('mpGameSelect').onchange = onGameSelectChange;
 
-  // 支持 ?room=XXXXXX&game=xxx / ?code=XXXXXX / ?mode=room&code=XXXXXX
+  // 房间子级路径 multiplayer.html/XXXXXX，同时兼容 ?room= / ?code= 参数
   try {
     const params = new URLSearchParams(location.search);
-    const code = (params.get('room') || params.get('code') || '').toUpperCase();
+    const code = mpCodeFromUrl();
     const g = (params.get('game') || '').toLowerCase();
     if (g && MP_GAME_META[g]) selectGame(g, !$('mpGameGrid'));
     else if ($('mpGameGrid')) showPicker();
-    if (code.length === 6) {
+    if (code) {
       $('mpJoinCode').value = code;
       const snap = mpCanRestore(code);
-      if (snap) restoreHostRoom(snap);
-      else joinRoom();
+      if (snap) restoreHostRoom(snap, true);
+      else joinRoom(true);
+      if (params.get('frompath') === '1') mpSetUrl(code, true);
     }
   } catch (e) {}
 
@@ -141,7 +141,6 @@ let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃�
   // 仅显式进入房间页（play.html?mode=room）时才自动恢复上次主持的房间；
   // 点灯单人页/独立桌游页不得挂出旧房间界面；联机大厅页改为在「最近进入的房间」里手动返回。
   const _allowRoomRestore = new URLSearchParams(location.search).get('mode') === 'room';
-  // 房主刷新后自动回到自己主持的房间与对局（无需手动点返回）
   if (_allowRoomRestore && !mpRoom) {
     try {
       const info = JSON.parse(localStorage.getItem(MP_ROOM_KEY) || 'null');
@@ -224,6 +223,37 @@ function onGameSelectChange() {
   if (row) row.style.display = g === 'lightup' ? '' : 'none';
 }
 
+/* ---------- 房间子级 URL 路由 ----------
+ * 房间地址形如 multiplayer.html/XXXXXX，而非为每个房间生成独立 html 文件。
+ * 直接访问该路径时由 404.html 转到 multiplayer.html?code=XXXXXX&frompath=1，
+ * 页面识别后 replaceState 还原为 multiplayer.html/XXXXXX 并进入房间。
+ */
+function mpBasePath() {
+  try { return new URL('.', document.baseURI).pathname; } catch (e) { return '/puzzle-hub/'; }
+}
+function mpRoomPath(code) { return mpBasePath() + 'multiplayer.html/' + String(code || '').toUpperCase(); }
+function mpLobbyPath() { return mpBasePath() + 'multiplayer.html'; }
+function mpRoomUrl(code) { return location.origin + mpRoomPath(code); }
+function mpCodeFromUrl() {
+  const m = location.pathname.match(/multiplayer\.html\/([A-Za-z0-9]{6})\/?$/i);
+  if (m) return m[1].toUpperCase();
+  try {
+    const c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase();
+    if (/^[A-Z0-9]{6}$/.test(c)) return c;
+  } catch (e) {}
+  return '';
+}
+function mpSetUrl(code, replace) {
+  // 仅联机页使用子级路径；play.html 等复用本脚本的页面保持自身 URL
+  if (!/multiplayer\.html/i.test(location.pathname)) return;
+  const target = code ? mpRoomPath(code) : mpLobbyPath();
+  try {
+    if (location.pathname + location.search === target) return;
+    if (replace) history.replaceState({ phRoom: code || '' }, '', target);
+    else history.pushState({ phRoom: code || '' }, '', target);
+  } catch (e) {}
+}
+
 /* ---------- 房间记忆与 6 小时空闲自动刷新 ---------- */
 const MP_RECENT_KEY = 'ph_mp_recent_rooms';
 function mpSaveRoom(code, game) {
@@ -252,7 +282,7 @@ function mpSaveSnapshot(payload) {
     const snap = {
       code: mpRoom.code, game: mpGameType, cap: mpCap, timer: mpTimer, first: mpFirst,
       seats: mpSeats, started: mpStarted, payload: payload || mpLastPayload || {},
-      hostSid: mpRoom.sid, stateSeq: mpStateSeq,
+      hostSid: mpRoom.sid, hostUid: String((mpMe && mpMe.id) || 'anon'), stateSeq: mpStateSeq,
       state: (mpGame && typeof mpGame.getState === 'function') ? mpGame.getState() : null,
       at: Date.now(),
     };
@@ -264,7 +294,9 @@ function mpSaveSnapshot(payload) {
 function mpCanRestore(code) {
   const snap = mpGetSnapshot(code);
   if (!snap || !snap.code) return null;
-  if (snap.hostSid !== stableRoomSid(code, mpMe)) return null; // 仅房主本人可恢复
+  // 仅房主本人可恢复；登录状态变化时按账号 uid 兼容
+  if (snap.hostSid !== stableRoomSid(code, mpMe) &&
+      !(snap.hostUid && snap.hostUid === String((mpMe && mpMe.id) || 'anon'))) return null;
   if (Date.now() - (snap.at || 0) > MP_IDLE_LIMIT) return null; // 超过 6 小时失效
   return snap;
 }
@@ -301,13 +333,14 @@ function renderRecentRoom() {
 }
 function returnToRoom(code) {
   const snap = mpCanRestore(code);
-  if (snap) { restoreHostRoom(snap); return; }
+  if (snap) { restoreHostRoom(snap, false); return; }
   $('mpJoinCode').value = code;
-  joinRoom();
+  joinRoom(false);
 }
 /** 房主恢复：重建通道、恢复座位与棋局，并向在线访客补发权威状态 */
-function restoreHostRoom(snap) {
+function restoreHostRoom(snap, replaceUrl) {
   if (!snap || !snap.code) return;
+  mpSetUrl(snap.code, replaceUrl !== false);
   stopJoinRetry();
   if (_startRetry) { clearInterval(_startRetry); _startRetry = null; }
   if (_timerTick) { clearInterval(_timerTick); _timerTick = null; }
@@ -352,6 +385,7 @@ function restoreHostRoom(snap) {
       if (snap.state && mpGame && mpGame.applyState) {
         try { mpGame.applyState(snap.state); } catch (e) {}
       }
+      mpSaveSnapshot(mpLastPayload); // 用恢复后的棋局覆盖快照，避免丢失
       hostPushLive(''); // 向在线访客补发 start + 最新状态
     }
     updateStatus();
@@ -364,6 +398,7 @@ function startIdleWatch() {
     if (Date.now() - mpLastActivity > MP_IDLE_LIMIT) {
       mpClearRoom();
       try { localStorage.removeItem(mpSnapKey(mpRoom.code)); } catch (e) {}
+      mpSetUrl('', true); // 清掉房间子级路径，刷新后回到大厅而非失效房间
       try { showToast('房间超过 6 小时无操作，已自动刷新 🔄'); } catch (e) {}
       location.reload();
     }
@@ -396,6 +431,7 @@ function createRoom() {
   const code = makeRoomCode();
   mpSaveRoom(code, game);
   mpTouch();
+  mpSetUrl(code, false);
   mpRoom = new NetRoom(code, mpMe, 'host');
   mpHostSid = mpRoom.sid;
   mpSeats = makeSeats(mpCap, mpRoom.sid, name);
@@ -417,7 +453,7 @@ function createRoom() {
   });
 }
 
-function joinRoom() {
+function joinRoom(keepUrl) {
   const code = ($('mpJoinCode').value || '').trim().toUpperCase();
   if (code.length !== 6) { showToast('请输入 6 位房间码'); return; }
   const name = ($('mpJoinName').value || '').trim() || mpMe.name;
@@ -434,6 +470,7 @@ function joinRoom() {
   if (g && MP_GAME_META[g]) mpGameType = g;
   mpSaveRoom(code, mpGameType || mpPickedGame);
   mpTouch();
+  if (!keepUrl) mpSetUrl(code, false);
   mpRoom = new NetRoom(code, mpMe, 'guest');
   mpSeats = [];
   mpMySeat = -1;
@@ -535,6 +572,7 @@ function bindRoomEvents() {
         const meta = MP_GAME_META[mpGameType] || MP_GAME_META.splendor;
         $('mpRoomLogo').innerHTML = gameIconImg(mpGameType, 'game-ico-sm');
         $('mpRoomGame').textContent = meta.name;
+        mpSaveRoom(mpRoom.code, mpGameType);
         mpGameInfoGot = true;
         stopJoinRetry();
         renderSeatUI();
@@ -820,7 +858,7 @@ function startGame(payload) {
   $('mpGameArea').classList.remove('hidden');
   $('mpStatus').classList.add('hidden');
   const rg = $('mpGameRoomCode'); if (rg && mpRoom) rg.textContent = mpRoom.code;
-  const lgb = $('mpLeaveGameBtn'); if (lgb) lgb.onclick = leaveRoom;
+  const lgb = $('mpLeaveGameBtn'); if (lgb) lgb.onclick = () => leaveRoom(false);
   const mount = $('mpGameMount');
   mount.innerHTML = '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -928,7 +966,7 @@ function onGameEnd(result, gameType) {
       </div>
     </div>`;
   box.appendChild(modal);
-  $('mpResultBack').onclick = leaveRoom;
+  $('mpResultBack').onclick = () => leaveRoom(false);
   if (mpRole === 'host') {
     $('mpResultRematch').onclick = () => {
       modal.remove();
@@ -954,10 +992,12 @@ function enterRoomUI() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function leaveRoom() {
+function leaveRoom(silentUrl) {
   stopJoinRetry();
   if (_startRetry) { clearInterval(_startRetry); _startRetry = null; }
   if (_timerTick) { clearInterval(_timerTick); _timerTick = null; }
+  // 房主退出前保存最新棋局快照，保证从「最近进入的房间」或房间链接能回到原对局
+  if (mpRole === 'host' && mpStarted) mpSaveSnapshot(mpLastPayload);
   // 访客主动离开：通知房主释放座位（60 秒宽限内仍可凭房间码回到原座位）
   if (mpRoom && mpRole === 'guest') {
     try { mpRoom.send('seat_leave', {}); } catch (e) {}
@@ -982,8 +1022,23 @@ function leaveRoom() {
   $('mpStatus').classList.remove('hidden');
   $('mpStatus').textContent = '等待好友加入房间…';
   $('mpGameMount').innerHTML = '';
+  if (!silentUrl) mpSetUrl('', false);
   renderRecentRoom();
   try { showToast('已离开房间，可从「最近进入的房间」返回对局 🔙'); } catch (e) {}
 }
+
+/* 浏览器前进/后退：按 URL 子级路径自动进/出房间 */
+window.addEventListener('popstate', () => {
+  const code = mpCodeFromUrl();
+  if (code) {
+    if (mpRoom && mpRoom.code === code) return;
+    const snap = mpCanRestore(code);
+    if (snap) { restoreHostRoom(snap, true); return; }
+    $('mpJoinCode').value = code;
+    joinRoom(true);
+  } else {
+    if (mpRoom) leaveRoom(true);
+  }
+});
 
 window.addEventListener('beforeunload', () => { if (mpRoom) mpRoom.close(); });

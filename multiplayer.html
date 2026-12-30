@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>联机对战 · 脑力大世界</title>
+  <!-- 固定相对路径基准：房间使用 multiplayer.html/房间码 子级路径，刷新后资源与链接仍指向站点根 -->
+  <base href="./" />
   <link rel="icon" href="assets/sft-logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -54,7 +56,7 @@
         <div class="mp-game-grid" id="mpGameGrid"></div>
         <div class="mp-tip panel">
           <span class="mp-tip-icon">💡</span>
-          <div><b>联机说明</b><p>点击桌游卡片后再创建或加入房间。玩家进入房间后刷新或关闭页面，可凭房间码重新回到原座位；满员时也能进入房间观战。房间连续 6 小时无人操作会自动刷新。</p></div>
+          <div><b>联机说明</b><p>点击桌游卡片后再创建或加入房间。每个房间都有独立链接（multiplayer.html/房间码），刷新或关闭后打开该链接即可回到原对局；满员时也能进入房间观战。房间连续 6 小时无人操作会自动刷新。</p></div>
         </div>
       </div>
 
