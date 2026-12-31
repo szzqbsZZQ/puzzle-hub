@@ -82,8 +82,8 @@ window.GameUI = (function () {
     let items = [];
     function update(next) {
       items = next || [];
-      bar.innerHTML = items.map(it =>
-        '<button class="gu-act-btn ' + (it.active ? 'active' : '') + '" data-key="' + esc(it.key) + '"' +
+      bar.innerHTML = items.map((it, i) =>
+        '<button class="gu-act-btn ' + (it.active ? 'active' : '') + '" data-i="' + i + '"' +
           (it.disabled ? ' disabled' : '') + (it.title ? ' title="' + esc(it.title) + '"' : '') + '>' +
           (it.icon ? '<span class="gu-act-ico">' + it.icon + '</span>' : '') +
           '<span>' + esc(it.label) + '</span>' +
@@ -91,7 +91,7 @@ window.GameUI = (function () {
       ).join('');
       bar.querySelectorAll('.gu-act-btn').forEach(btn => {
         btn.onclick = () => {
-          const it = items.find(x => x.key === btn.getAttribute('data-key'));
+          const it = items[+btn.getAttribute('data-i')];
           if (!it || it.disabled) return;
           onPick(it.key, it);
         };

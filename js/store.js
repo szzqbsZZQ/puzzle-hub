@@ -1099,7 +1099,7 @@ async function uploadPuzzleImage(file) {
  * ============================================================ */
 const BANNER_KEY = 'ph_site_banners';
 const DEFAULT_BANNERS = [
-  { id: 'd1', title: '脑力大世界 · 正式上线了', subtitle: '出题 · 解题 · 桌游 · 联机对战，一站畅玩', body: '解谜、点灯、四款精选桌游与实时联机对战全部上线，免费注册即可开玩。', link_text: '开始探索', link_url: 'puzzles.html', theme: 'blue', sort: 1, active: true },
+  { id: 'd1', title: '脑力大世界 · 正式上线了', subtitle: '脑力题 · 桌游 · 联机对战，一站畅玩', body: '脑力题目、点灯挑战、四款精选桌游与实时联机对战全部上线，免费注册即可开玩。', link_text: '开始挑战', link_url: 'challenges.html', theme: 'blue', sort: 1, active: true },
   { id: 'd2', title: '四款桌游 · 在线联机', subtitle: '璀璨宝石 · 石器时代 · 卡卡颂 · 展翅翱翔', body: '创建房间邀请好友，实时对战；也支持人机与本地多人同屏。', link_text: '进入联机对战', link_url: 'multiplayer.html', theme: 'cyan', sort: 2, active: true },
   { id: 'd3', title: '团队积分榜 · 组队开黑', subtitle: '零和积分，赢家通吃', body: '和队友一起参与联机对局，赢下比赛为团队加分，共享排行榜荣誉。', link_text: '查看团队', link_url: 'teams.html', theme: 'amber', sort: 3, active: true },
   { id: 'd4', title: '点灯挑战 · 每日一题', subtitle: '逻辑推理 · 计时冲榜', body: '4×4 到 14×14 自由选择盘面，一键生成新题，挑战最快通关。', link_text: '挑战点灯', link_url: 'play.html?mode=puzzle&type=lightup', theme: 'green', sort: 4, active: true },

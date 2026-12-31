@@ -1041,7 +1041,7 @@
         }) +
           (state.phase === 'play_bird' && myTurnLocal() && affordable
             ? '<div class="ws-hand-acts">' + [0, 1, 2, 3, 4].filter(col => canPlayBird(me, b, col)).map(col =>
-              '<button class="btn btn-ghost btn-sm" data-hand="' + i + '" data-col="' + col + '" data-confirm="确定把这只鸟放到该栖息地吗？将支付食物与蛋并触发打出能力。">' + HABS[b.hab].icon + ' 第' + (col + 1) + '格</button>').join('') + '</div>'
+              '<button class="btn btn-ghost btn-sm" data-hand="' + i + '" data-col="' + col + '">' + HABS[b.hab].icon + ' 第' + (col + 1) + '格</button>').join('') + '</div>'
             : '') + '</div>';
       }).join('');
 
@@ -1072,7 +1072,7 @@
           actionHtml = '<div class="ws-pick-box"><b>🎁 ' + esc(me.name) + ' 请选择本局奖励卡（二选一）</b><div class="ws-bonus-opts">' +
             me.bonusChoices.map(k => {
               const bo = BONUSES.find(x => x.key === k);
-              return '<button class="btn btn-ghost" data-bonus="' + k + '" data-confirm="确定选择这张奖励卡吗？选定后本局不可更改。">' + bo.name + '：' + bo.desc + '</button>';
+              return '<button class="btn btn-ghost" data-bonus="' + k + '">' + bo.name + '：' + bo.desc + '</button>';
             }).join('') + '</div></div>';
         } else actionHtml = '<div class="ws-pick-box">等待 ' + esc(opp.name) + ' 选择奖励卡…</div>';
       } else if (state.phase === 'over') {
@@ -1093,26 +1093,15 @@
       } else {
         const myTurn = myTurnLocal();
         if (myTurn && state.phase === 'play_bird') {
-          actionHtml = '<span class="ws-tip">点手牌下方的「打出」，或点栖息地空位放置</span>' +
-            '<button class="btn btn-ghost" data-act="cancel-play">取消</button>';
+          actionHtml = '<span class="ws-tip">🐦 在底部行动条选鸟与放置格，或直接点手牌下方的「第 N 格」</span>';
         } else if (myTurn && state.phase === 'choose_food') {
-          actionHtml = '<span class="ws-tip">🎲 点击上方喂食器中的 1 枚食物取走，森林棕色能力将额外取食</span>' +
-            '<button class="btn btn-ghost" data-act="cancel-play">取消</button>';
+          actionHtml = '<span class="ws-tip">🎲 在底部行动条选食物，或直接点上方喂食器中的 1 枚</span>';
         } else if (myTurn && state.phase === 'choose_draw') {
-          actionHtml = '<span class="ws-tip">🃏 点击上方供应区中的 1 张鸟牌，或点下方「从牌库盲抽」</span>' +
-            '<button class="btn btn-ghost" data-act="draw" data-from="deck">📚 从牌库盲抽</button>' +
-            '<button class="btn btn-ghost" data-act="cancel-play">取消</button>';
+          actionHtml = '<span class="ws-tip">🃏 在底部行动条选鸟牌 / 盲抽，或直接点上方供应区</span>';
         } else if (myTurn && state.phase === 'swap') {
-          actionHtml = '<b>🔄 2 换 1：选择要换取的 1 枚食物（不消耗行动）</b><div class="ws-swap-opts">' +
-            FOODS.map(f => '<button class="btn btn-ghost btn-sm" data-swap="' + f.key + '">' + f.icon + ' ' + f.name + '</button>').join('') +
-            '</div><button class="btn btn-ghost btn-sm" data-act="cancel-play">取消</button>';
+          actionHtml = '<span class="ws-tip">🔄 在底部行动条选要换取的 1 枚食物（不消耗行动）</span>';
         } else if (myTurn) {
-          actionHtml =
-            '<button class="btn btn-primary" data-act="play">🐦 打出鸟卡</button>' +
-            '<button class="btn btn-ghost" data-act="food">🌾 获取食物</button>' +
-            '<button class="btn btn-ghost" data-act="egg" data-confirm="确定执行「下蛋」吗？将消耗本回合 1 次行动。">🥚 下蛋</button>' +
-            '<button class="btn btn-ghost" data-act="draw">🃏 抽鸟牌</button>' +
-            (canSwapFood(me) ? '<button class="btn btn-ghost" data-act="swap">🔄 2 换 1 食物</button>' : '');
+          actionHtml = '<span class="ws-tip">👇 在底部行动条选择行动（点栖息地行也可直接取食 / 下蛋 / 抽牌）</span>';
         } else {
           actionHtml = '<span class="ws-tip">' +
             (online ? '⏳ 等待 ' + esc(me.name) + ' 行动…'
@@ -1201,93 +1190,76 @@
       updateActionBar();
     }
 
-    /* ---------- 底部行动条（参考 game.hullqin.cn 的操作手感） ---------- */
+    /* ---------- 底部行动条：所有行动一步直达，不弹窗 ---------- */
     function updateActionBar() {
       if (!actionBar) return;
       const can = myTurnLocal();
       const ph = state ? state.phase : '';
       const me = state ? (local ? state.players[state.turn] : state.players[myIdx]) : null;
       const items = [];
+      if (!state || ended || ph === 'over') { actionBar.update(items); return; }
       if (ph === 'setup') {
         items.push({ key: 'setup-auto', icon: '✨', label: '推荐配置', disabled: !can });
         items.push({ key: 'setup-confirm', icon: '✅', label: '确认开局', active: true, disabled: !can || !setupValid(me) });
       } else if (ph === 'bonus') {
-        items.push({ key: 'bonus', icon: '🎁', label: '选择奖励卡', active: !me || !me.bonus, disabled: !can || (me && me.bonus) });
+        (me && me.bonusChoices ? me.bonusChoices : []).forEach(k => {
+          const bo = BONUSES.find(x => x.key === k) || {};
+          items.push({ key: 'bonus', icon: '🎁', label: bo.name || '奖励卡', value: k, disabled: !can || !!me.bonus });
+        });
       } else if (ph === 'action') {
-        items.push({ key: 'play', icon: '🐦', label: '打出鸟卡', active: true, disabled: !can });
+        items.push({ key: 'play', icon: '🐦', label: '打出鸟卡', disabled: !can });
         items.push({ key: 'food', icon: '🌾', label: '获取食物', disabled: !can });
         items.push({ key: 'egg', icon: '🥚', label: '下蛋', disabled: !can });
         items.push({ key: 'draw', icon: '🃏', label: '抽鸟牌', disabled: !can });
         items.push({ key: 'swap', icon: '🔄', label: '2 换 1', disabled: !can || !me || !canSwapFood(me) });
-      } else if (['play_bird', 'choose_food', 'choose_draw', 'swap'].indexOf(ph) >= 0) {
+      } else if (ph === 'choose_food') {
+        const dice = {};
+        state.feeder.forEach(k => { dice[k] = (dice[k] || 0) + 1; });
+        Object.keys(dice).forEach(k => {
+          items.push({ key: 'food-pick', icon: FOOD_MAP[k].icon, label: FOOD_MAP[k].name + ' ×' + dice[k], value: k, disabled: !can });
+        });
+        if (!items.length) items.push({ key: 'food-pick', icon: '🎲', label: '随机取食', value: null, disabled: !can });
         items.push({ key: 'cancel-play', icon: '❌', label: '取消', disabled: !can });
-      }
-      actionBar.update(items);
-    }
-    function onBarPick(key) {
-      if (!myTurnLocal()) return;
-      const me = local ? state.players[state.turn] : state.players[myIdx];
-      if (key === 'cancel-play') { act('cancel-play'); return; }
-      if (key === 'egg') { act('egg'); return; }
-      if (key === 'setup-auto') { act('setup-auto'); return; }
-      if (key === 'setup-confirm') { act('setup-confirm'); return; }
-      if (key === 'bonus') {
-        if (!me.bonusChoices || !me.bonusChoices.length) return;
-        if (me.bonusChoices.length === 1) { act('bonus', { key: me.bonusChoices[0] }); return; }
-        GameUI.choose({
-          title: '🎁 选择本局奖励卡',
-          desc: '二选一，选定后本局不可更改',
-          options: me.bonusChoices.map(k => {
-            const bo = BONUSES.find(x => x.key === k) || {};
-            return { key: k, label: bo.name, sub: bo.desc };
-          }),
-        }).then(k => { if (k) act('bonus', { key: k }); });
-      } else if (key === 'play') {
+      } else if (ph === 'choose_draw') {
+        state.tray.forEach(id => {
+          const b = BIRD_MAP[id];
+          items.push({ key: 'draw-pick', icon: HABS[b.hab].icon, label: b.cn + ' +' + b.pts + '分', value: id, disabled: !can });
+        });
+        items.push({ key: 'draw-pick', icon: '📚', label: '从牌库盲抽', value: '__deck', active: true, disabled: !can || me.hand.length >= 7 });
+        items.push({ key: 'cancel-play', icon: '❌', label: '取消', disabled: !can });
+      } else if (ph === 'swap') {
+        FOODS.forEach(f => {
+          items.push({ key: 'swap-pick', icon: f.icon, label: '换 ' + f.name, value: f.key, disabled: !can || !canSwapFood(me) });
+        });
+        items.push({ key: 'cancel-play', icon: '❌', label: '取消', disabled: !can });
+      } else if (ph === 'play_bird') {
         const opts = [];
         me.hand.forEach((bid, i) => {
           const b = BIRD_MAP[bid];
           for (let col = 0; col < 5; col++) {
             if (!canPlayBird(me, b, col)) continue;
-            opts.push({ key: i + ':' + col, label: b.cn + ' → ' + HABS[b.hab].icon + ' 第 ' + (col + 1) + ' 格',
-              sub: '+' + b.pts + ' 分 · ' + (EGG_COST[col] ? '需 🥚×' + EGG_COST[col] : '免费') + ' · ' + foodIcons(b.cost),
-              html: foodIcons(b.cost) });
+            opts.push({ key: 'play-bird', icon: HABS[b.hab].icon,
+              label: b.cn + ' → 第' + (col + 1) + '格' + (EGG_COST[col] ? ' 🥚×' + EGG_COST[col] : ''),
+              value: { hand: i, col: col }, disabled: !can });
           }
         });
-        if (!opts.length) { showToast('当前没有可打出的鸟卡，可先获取食物或下蛋'); return; }
-        GameUI.choose({
-          title: '🐦 打出鸟卡',
-          desc: '选择一只鸟与放置格（共 ' + opts.length + ' 种可选）',
-          options: opts.slice(0, 16),
-        }).then(k => {
-          if (!k) return;
-          const parts = k.split(':').map(Number);
-          act('play-bird', { hand: parts[0], col: parts[1] });
-        });
-      } else if (key === 'food') {
-        const dice = {};
-        state.feeder.forEach(k => { dice[k] = (dice[k] || 0) + 1; });
-        const opts = Object.keys(dice).map(k => ({
-          key: k, label: FOOD_MAP[k].icon + ' ' + FOOD_MAP[k].name,
-          sub: '喂食器中有 ' + dice[k] + ' 枚 · 森林棕色能力会额外取食',
-        }));
-        if (!opts.length) { act('food-pick', { key: null }); return; }
-        GameUI.choose({ title: '🌾 获取食物', desc: '从喂食器自选 1 枚食物', options: opts })
-          .then(k => { if (k) act('food-pick', { key: k }); });
-      } else if (key === 'draw') {
-        const opts = state.tray.map(id => {
-          const b = BIRD_MAP[id];
-          return { key: id, label: '🃏 ' + b.cn, sub: '+' + b.pts + ' 分 · ' + HABS[b.hab].name + ' · 供应区' };
-        });
-        opts.push({ key: '__deck', label: '📚 从牌库盲抽', sub: '不公开抽到的鸟牌' });
-        GameUI.choose({ title: '🃏 抽鸟牌', desc: '从供应区选 1 张或直接盲抽（手牌上限 7）', options: opts })
-          .then(k => { if (k) act('draw-pick', { from: k === '__deck' ? true : k }); });
-      } else if (key === 'swap') {
-        GameUI.choose({
-          title: '🔄 2 换 1 食物',
-          desc: '消耗任意 2 枚食物换取 1 枚指定食物（不消耗行动）',
-          options: FOODS.map(f => ({ key: f.key, label: f.icon + ' ' + f.name, sub: '换取 1 枚' + f.name })),
-        }).then(k => { if (k) act('swap-pick', { key: k }); });
+        if (opts.length) items.push.apply(items, opts.slice(0, 12));
+        else items.push({ key: '_none', icon: '💭', label: '暂无可打出的鸟卡', disabled: true });
+        items.push({ key: 'cancel-play', icon: '❌', label: '取消', disabled: !can });
       }
+      actionBar.update(items);
+    }
+    function onBarPick(key, item) {
+      if (!myTurnLocal() || !state) return;
+      const v = item && item.value !== undefined ? item.value : null;
+      if (['cancel-play', 'egg', 'setup-auto', 'setup-confirm', 'play', 'food', 'draw', 'swap'].indexOf(key) >= 0) {
+        act(key); return;
+      }
+      if (key === 'bonus') { act('bonus', { key: v }); return; }
+      if (key === 'food-pick') { act('food-pick', { key: v }); return; }
+      if (key === 'draw-pick') { act('draw-pick', { from: v === '__deck' ? true : v }); return; }
+      if (key === 'swap-pick') { act('swap-pick', { key: v }); return; }
+      if (key === 'play-bird' && v) { act('play-bird', v); return; }
     }
 
     function act(t, data) {
@@ -1450,7 +1422,10 @@
         const content = document.createElement('div');
         mountWrap.appendChild(content);
         mount = content;
-        if (typeof GameUI !== 'undefined') actionBar = GameUI.actionBar(mountWrap, onBarPick);
+        if (typeof GameUI !== 'undefined') {
+          actionBar = GameUI.actionBar(mountWrap, onBarPick);
+          if (actionBar && actionBar.el) actionBar.el.classList.add('ws-actionbar-bar');
+        }
       } else {
         mount = null;
         actionBar = null;

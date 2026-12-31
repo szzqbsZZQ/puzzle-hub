@@ -1428,3 +1428,20 @@ body.mp-in-room main.container { padding-top: 18px; padding-bottom: 40px; }
 .sg-overview .sg-gem b { font-size: 9px; min-width: 14px; height: 14px; bottom: -3px; right: -4px; }
 @media (max-width: 720px) { .sg-overview-row { flex-direction: column; align-items: flex-start; gap: 6px; } }
 
+/* 展翅翱翔底部行动条：选项较多时更紧凑，避免遮挡盘面 */
+.ws-actionbar-bar { gap: 6px; }
+.ws-actionbar-bar .gu-act-btn { padding: 7px 12px; font-size: 12px; }
+@media (max-width: 720px) {
+  .ws-actionbar-bar { gap: 5px; padding: 8px 6px; }
+  .ws-actionbar-bar .gu-act-btn { padding: 6px 9px; font-size: 11.5px; }
+}
+
+/* ============ 解谜模块暂时隐藏（保留文件与数据，恢复时删除本段即可） ============ */
+.nav-link[href="puzzles.html"],
+.footer-links a[href="puzzles.html"],
+.module-card[href="puzzles.html"],
+.featured-panel:has(a[href="puzzles.html"]),
+.status-item:has(#statPuzzles),
+.tab-btn[data-tab="puzzle"],
+.hero-actions a[href^="puzzles.html"] { display: none !important; }
+

@@ -1093,19 +1093,25 @@
             }
             render();
           } else if (act === 'ask-take') {
+            // 单次确认：点「确认拿取」直接结算，不再叠加通用确认条
             const sel = state.takeSel || [];
             if (!sel.length) { state.message = '请先点选宝石'; render(); return; }
+            let keys, countEach;
             if (state.takeMode === 'same' && sel.length === 1) {
               if (state.bank[sel[0]] < 4) { state.message = '该色银行不足 4 枚，不能拿 2 枚'; render(); return; }
-              state.pending = { type: 'take', keys: [sel[0]], countEach: 2 };
+              keys = [sel[0]]; countEach = 2;
             } else {
               // 原版：若场上不足 3 种颜色，可只取 2 种甚至 1 种
               const availColors = COLOR_KEYS.filter(k => state.bank[k] > 0).length;
               const need = Math.min(3, availColors);
               if (sel.length < need) { state.message = '需选满 ' + need + ' 种不同颜色（场上仅剩 ' + availColors + ' 种）'; render(); return; }
-              state.pending = { type: 'take', keys: sel.slice(), countEach: 1 };
+              keys = sel.slice(); countEach = 1;
             }
-            render();
+            takeGems('player', keys, countEach);
+            addLog('你拿走了 ' + keys.map(k => GEM_MAP[k].name + '×' + countEach).join('、'));
+            state.phase = 'normal'; state.takeMode = null; state.takeSel = [];
+            state.message = '已拿取宝石，轮到' + oppText();
+            afterPlayerAction();
           } else if (act === 'buy-market') {
             const t = parseInt(el.getAttribute('data-tier'), 10);
             const idx = parseInt(el.getAttribute('data-idx'), 10);
