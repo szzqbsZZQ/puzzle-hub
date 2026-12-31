@@ -75,8 +75,10 @@ let _startAck = {};
 let _timerTick = null;
 let mpPendingState = null; // 访客在 start 前收到的权威状态缓存
 let mpHostSid = null;      // 房主 sid 锚点：访客只接受来自该身份的权威消息
+let mpHostUid = null;      // 房主账号锚点：房主刷新换 sid 后仍能识别同一房主
 let mpStateSeq = 0;        // 房主出站状态版本号
 let mpLastStateSeq = 0;    // 访客已应用的最新状态版本号，丢弃乱序/迟到状态
+let mpEngineSpectator = false; // 当前对局引擎是否以观战模式创建
 
 /* ---------- 初始化 ---------- */
 (async function init() {
@@ -374,15 +376,16 @@ function restoreHostRoom(snap, replaceUrl) {
   mpGame = null;
   mpRole = 'host';
   mpHostSid = null;
+  mpHostUid = null;
   mpStateSeq = +snap.stateSeq || 0;
   mpLastStateSeq = 0;
   mpGameType = snap.game || 'splendor';
   mpCap = snap.cap || 2;
   mpTimer = !!snap.timer;
   mpFirst = snap.first || 0;
-  // 房主恢复时给所有真人席位重新起算 60 秒宽限，避免通道尚未握手就被清空
+  // 保留席位真实最后活跃时间：在线访客依然有效，已离线的旧身份不会被人为续命，便于新身份接管
   mpSeats = Array.isArray(snap.seats)
-    ? snap.seats.map(s => (s && s.sid ? Object.assign({}, s, { lastSeen: Date.now() }) : s))
+    ? snap.seats.map(s => (s && s.sid ? Object.assign({}, s, { lastSeen: s.lastSeen || Date.now() }) : s))
     : [];
   mpStarted = !!snap.started;
   mpGameInfoGot = true;
@@ -446,7 +449,7 @@ function startSeatWatch() {
       let changed = false;
       peers.forEach(p => {
         const sid = String(p.id || '');
-        if (!sid || sid === mpRoom.sid || now - (p.lastSeen || 0) > 30000) return;
+        if (!sid || p.byeAt || sid === mpRoom.sid || now - (p.lastSeen || 0) > 30000) return;
         if (mpStarted && seatOfSid(sid) < 0) {
           hostSeatGuest(sid, p.name || '访客');
           changed = true;
@@ -465,7 +468,7 @@ function startSeatWatch() {
         const needPush = changed || (!_startAck[sid] && (mpPeerPushCount[sid] || 0) < 3);
         if (!needPush || now - (mpPeerPushAt[sid] || 0) <= 1500) {
           if (changed && mpGame && mpGame.getState) {
-            try { mpRoom.send('state', { to: sid, state: mpGame.getState(), seq: ++mpStateSeq }); } catch (e) {}
+            try { mpRoom.send('state', { to: sid, state: mpGame.getState(), seq: ++mpStateSeq, hostUid: String((mpMe && mpMe.id) || 'anon') }); } catch (e) {}
           }
           return;
         }
@@ -493,6 +496,7 @@ function createRoom() {
   mpMe.name = name;
   mpRole = 'host';
   mpHostSid = null;
+  mpHostUid = null;
   mpStateSeq = 0;
   mpLastStateSeq = 0;
   mpGameType = game;
@@ -534,6 +538,7 @@ function joinRoom(keepUrl) {
   mpMe.name = name;
   mpRole = 'guest';
   mpHostSid = null;
+  mpHostUid = null;
   mpStateSeq = 0;
   mpLastStateSeq = 0;
   mpStarted = false;
@@ -580,22 +585,23 @@ function broadcastRoomInfo() {
   if (mpStarted && mpGame) mpSaveSnapshot(mpLastPayload);
   mpRoom.send('room_info', {
     game: mpGameType, cap: mpCap, timer: mpTimer, first: mpFirst,
-    seats: mpSeats, hostSid: mpRoom.sid, started: mpStarted,
-    payload: mpLastPayload || {},
+    seats: mpSeats, hostSid: mpRoom.sid, hostUid: String((mpMe && mpMe.id) || 'anon'),
+    started: mpStarted, payload: mpLastPayload || {},
   });
 }
 
 /** 房主向新加入/重连/观战的玩家补发当前对局与权威状态 */
 function hostPushLive(toSid) {
   if (!mpRoom || mpRole !== 'host' || !mpStarted) return;
+  const hostUid = String((mpMe && mpMe.id) || 'anon');
   mpRoom.send('start', {
     to: toSid, reconnect: true, game: mpGameType, cap: mpCap, timer: mpTimer, first: mpFirst,
-    hostSid: mpRoom.sid,
+    hostSid: mpRoom.sid, hostUid: hostUid,
     seats: mpSeats.map(s => ({ sid: s.sid, name: s.name, isAI: !s.sid })),
     payload: mpLastPayload || {},
   });
   if (mpGame && typeof mpGame.getState === 'function') {
-    try { mpRoom.send('state', { to: toSid, state: mpGame.getState(), seq: ++mpStateSeq }); } catch (e) {}
+    try { mpRoom.send('state', { to: toSid, state: mpGame.getState(), seq: ++mpStateSeq, hostUid: hostUid }); } catch (e) {}
   }
 }
 
@@ -645,8 +651,10 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'room_info') {
-      // 首次 room_info 锚定房主身份；之后只接受同一 sid 的配置更新，防双房主/配置劫持
-      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid) && (!d.hostSid || String(d.hostSid) === from)) {
+      // 首次 room_info 锚定房主身份；房主刷新换了 sid 但账号 uid 不变时仍视为同一房主
+      const sameHost = !!(mpHostUid && d.hostUid && String(d.hostUid) === String(mpHostUid));
+      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid || sameHost) && (!d.hostSid || String(d.hostSid) === from || sameHost)) {
+        if (d.hostUid) mpHostUid = String(d.hostUid);
         if (d.hostSid) mpHostSid = String(d.hostSid);
         if (mpGameType !== d.game) mpGameType = d.game;
         mpCap = d.cap || 2;
@@ -671,6 +679,7 @@ function bindRoomEvents() {
         }
         renderSeatUI();
         updateStatus();
+        syncSpectatorEngine();
       }
       return;
     }
@@ -687,6 +696,15 @@ function bindRoomEvents() {
         mpSeats.forEach((s, i) => { if (s.sid === from) mpSeats[i] = { sid: null, name: '电脑 ' + i, isAI: true }; });
         broadcastRoomInfo();
         mpRoom.send('welcome', { seat: -1 });
+      }
+      return;
+    }
+    if (env.t === 'bye') {
+      // 玩家关闭页面/身份重置时立即释放席位：同身份刷新会凭房间链接秒速坐回原座位，
+      // 身份彻底变化的新访客也不必等 60 秒宽限才能入座
+      if (mpRole === 'host' && seatOfSid(from) >= 0) {
+        mpSeats.forEach((s, i) => { if (s.sid === from) mpSeats[i] = { sid: null, name: '电脑 ' + i, isAI: true }; });
+        broadcastRoomInfo();
       }
       return;
     }
@@ -715,8 +733,10 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'start') {
-      // 仅接受已锚定房主的 start，避免第三方伪造开局覆盖本地对局
-      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid) && (!d.hostSid || String(d.hostSid) === from) && !isMe && (!mpStarted || d.reconnect) && (!d.to || d.to === mpRoom.sid)) {
+      // 仅接受已锚定房主的 start，避免第三方伪造开局覆盖本地对局；房主刷新换 sid 时按账号 uid 识别
+      const sameHost = !!(mpHostUid && d.hostUid && String(d.hostUid) === String(mpHostUid));
+      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid || sameHost) && (!d.hostSid || String(d.hostSid) === from || sameHost) && !isMe && (!mpStarted || d.reconnect) && (!d.to || d.to === mpRoom.sid)) {
+        if (d.hostUid) mpHostUid = String(d.hostUid);
         if (d.hostSid) mpHostSid = String(d.hostSid);
         mpRoom.send('started', { ok: true });
         stopJoinRetry();
@@ -731,6 +751,7 @@ function bindRoomEvents() {
         mpSaveMySeat(mpRoom.code, mpMySeat);
         if (mpSpectator) mpTryReclaimSeat(); // 刷新后若座位表暂未同步，主动抢回原座位
         startGame(d.payload);
+        syncSpectatorEngine();
       }
       return;
     }
@@ -743,7 +764,8 @@ function bindRoomEvents() {
       return;
     }
     if (env.t === 'state') {
-      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid) && !isMe && (!d.to || d.to === mpRoom.sid)) {
+      const sameHost = !!(mpHostUid && d.hostUid && String(d.hostUid) === String(mpHostUid));
+      if (mpRole === 'guest' && (!mpHostSid || from === mpHostSid || sameHost) && !isMe && (!d.to || d.to === mpRoom.sid)) {
         // 状态按版本号单调应用：丢弃乱序/迟到的旧快照，防止重连期间状态回退
         if (typeof d.seq === 'number') {
           if (d.seq <= mpLastStateSeq) return;
@@ -768,6 +790,12 @@ function bindRoomEvents() {
 
 function seatOfSid(sid) { return mpSeats.findIndex(s => s && s.sid === sid); }
 
+/** 席位占用者是否明显离线（重开页面后旧 sid 尚未被 60 秒宽限清理时，允许新身份直接接管） */
+function seatIsStale(s, now, live) {
+  if (!s || !s.sid) return false;
+  const seen = Math.max(s.lastSeen || 0, live.get(String(s.sid)) || 0);
+  return !seen || now - seen > 12000;
+}
 function hostSeatGuest(sid, name, wantSeat) {
   const existing = seatOfSid(sid);
   if (existing >= 0) {
@@ -776,18 +804,36 @@ function hostSeatGuest(sid, name, wantSeat) {
     mpSeats[existing].lastSeen = Date.now();
     return;
   }
+  const now = Date.now();
+  const live = new Map((mpRoom ? mpRoom.getPeers() : []).filter(p => !p.byeAt).map(p => [String(p.id), p.lastSeen || 0]));
   let idx = -1;
-  if (typeof wantSeat === 'number' && wantSeat >= 0 && wantSeat < mpCap && !mpSeats[wantSeat].sid) idx = wantSeat;
-  if (idx < 0) idx = mpSeats.findIndex(s => !s.sid);
-  if (idx < 0) return; // 座位已满 → 观战
-  mpSeats[idx] = { sid: sid, name: (name || '访客').slice(0, 12), isAI: false, lastSeen: Date.now() };
+  if (typeof wantSeat === 'number' && wantSeat >= 0 && wantSeat < mpCap &&
+      (!mpSeats[wantSeat].sid || seatIsStale(mpSeats[wantSeat], now, live))) idx = wantSeat;
+  if (idx < 0) idx = mpSeats.findIndex(s => !s.sid || seatIsStale(s, now, live));
+  if (idx < 0) return; // 座位均被在线真人占用 → 观战
+  mpSeats[idx] = { sid: sid, name: (name || '访客').slice(0, 12), isAI: false, lastSeen: now };
+}
+/** 访客从观战恢复入座后，重建可操作引擎（原先以 spectator 启动的引擎会禁止一切操作） */
+function syncSpectatorEngine() {
+  if (mpRole !== 'guest' || !mpStarted) return;
+  if (mpEngineSpectator && !mpSpectator && mpMySeat >= 0) {
+    mpSpectator = false;
+    const specLive = $('mpSpectatorLive');
+    if (specLive) specLive.classList.add('hidden');
+    if (mpGame && mpGame.destroy) { try { mpGame.destroy(); } catch (e) {} }
+    mpGame = null;
+    mpPendingState = null;
+    mpLastStateSeq = 0;
+    startGame(mpLastPayload);
+    if (mpRoom) mpRoom.send('started', { ok: true });
+  }
 }
 
 function hostSyncPeers() {
   if (!mpRoom) return;
   const peers = mpRoom.getPeers();
   const now = Date.now();
-  const live = new Map(peers.map(p => [String(p.id), p.lastSeen || now]));
+  const live = new Map(peers.filter(p => !p.byeAt).map(p => [String(p.id), p.lastSeen || now]));
   live.set(String(mpRoom.sid), now); // 房主自身席位始终有效
   // 掉线 60 秒宽限：按「席位最后一次活跃时间」判定，
   // 房主刚恢复房间、通道尚未收到对方 hello 时不清空真人席位，避免玩家刷新后变观战
@@ -940,7 +986,7 @@ function hostStart() {
   mpSaveSnapshot(payload);
   const msg = {
     game: game, payload: payload, cap: mpCap, timer: mpTimer, first: mpFirst,
-    hostSid: mpRoom.sid,
+    hostSid: mpRoom.sid, hostUid: String((mpMe && mpMe.id) || 'anon'),
     seats: mpSeats.map(s => ({ sid: s.sid, name: s.name, isAI: !s.sid })),
   };
   _startAck = {};
@@ -973,6 +1019,7 @@ function startGame(payload) {
   const seats = (mpSeats.length ? mpSeats : makeSeats(mpCap, mpRoom ? mpRoom.sid : 'host', mpMe.name))
     .map(s => ({ sid: s.sid, name: s.name, isAI: !s.sid }));
   const names = seats.map((s, i) => s.name || ('玩家 ' + (i + 1)));
+  mpEngineSpectator = mpSpectator;
   const specLive = $('mpSpectatorLive');
   if (specLive) specLive.classList.toggle('hidden', !mpSpectator);
   // 联机统一走 local 多人分支：房主权威执行（含空席 AI 补位），访客发 cmd，状态全量同步
@@ -989,7 +1036,7 @@ function startGame(payload) {
     spectator: mpSpectator,
     oppName: seats[(mySeat + 1) % seats.length].name,
     hostName: names[0],
-    onState: (s) => { if (isHost && mpRoom) { mpRoom.send('state', { state: s, seq: ++mpStateSeq }); mpSaveSnapshot(mpLastPayload); } },
+    onState: (s) => { if (isHost && mpRoom) { mpRoom.send('state', { state: s, seq: ++mpStateSeq, hostUid: String((mpMe && mpMe.id) || 'anon') }); mpSaveSnapshot(mpLastPayload); } },
     onCommand: (t, d) => { if (!isHost && !mpSpectator && mpRoom) mpRoom.send('cmd', Object.assign({ t: t, seat: mySeat }, d || {})); },
   };
   const onEnd = (r) => onGameEnd(r, mpGameType);
@@ -1114,6 +1161,7 @@ function leaveRoom(silentUrl) {
   mpGameInfoGot = false;
   mpMySeat = -1;
   mpSpectator = false;
+  mpEngineSpectator = false;
   // 保留最近房间与房主快照，退出后可随时回到原对局
   const specBanner = $('mpSpectatorBanner');
   if (specBanner) specBanner.classList.add('hidden');

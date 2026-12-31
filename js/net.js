@@ -66,6 +66,7 @@ class NetRoom {
     this._pingTimer = setInterval(() => {
       this.send('ping', {});
       this._prunePeers();
+      touchRoomPid(this.code, this.user, this.sid);
     }, 2500);
     return this;
   }
@@ -240,8 +241,8 @@ class NetRoom {
   /** 关闭房间（离开时调用） */
   close() {
     if (this._closed) return;
-    this._closed = true;
     try { this.send('bye', {}); } catch (e) {}
+    this._closed = true;
     if (this._pingTimer) clearInterval(this._pingTimer);
     (this._helloTimers || []).forEach(clearTimeout);
     this._helloTimers = [];
@@ -254,19 +255,66 @@ class NetRoom {
   }
 }
 
-/** 同一标签页/渠道的稳定 sid：刷新或断线重连后复用，回到原座位；不同标签页互不冲突 */
-function stableRoomSid(code, user) {
+/**
+ * 稳定房间身份 sid：
+ *   1) 同标签页刷新 → 复用 sessionStorage，回到原座位；
+ *   2) 关掉页面后重开链接 / 手机浏览器重建 WebView 丢失 sessionStorage →
+ *      复用 localStorage 中的持久身份 pid，仍被房主识别为原来的玩家；
+ *   3) 同一浏览器同时开多个标签页进入同一房间 → 通过活跃声明识别冲突，
+ *      后续标签页使用独立 sid，避免两个标签页抢占同一席位。
+ */
+function roomIdentityKeys(code, user) {
   const uid = String((user && user.id) || 'anon');
-  const key = 'ph_mp_sid_' + String(code || '').toUpperCase() + '_' + uid;
+  const c = String(code || '').toUpperCase();
+  return {
+    sessionKey: 'ph_mp_sid_' + c + '_' + uid,
+    pidKey: 'ph_mp_pid_' + c + '_' + uid,
+    claimKey: 'ph_mp_pid_claim_' + c + '_' + uid,
+  };
+}
+function touchRoomPid(code, user, sid) {
+  const k = roomIdentityKeys(code, user);
   try {
-    const old = sessionStorage.getItem(key);
+    if (localStorage.getItem(k.pidKey) === sid) {
+      localStorage.setItem(k.claimKey, String(Date.now()));
+      localStorage.setItem('ph_mp_active_pid', k.claimKey);
+    }
+  } catch (e) {}
+}
+/** 页面关闭/刷新时释放持久身份声明，便于重开链接时立即复用原席位 */
+window.addEventListener('pagehide', () => {
+  try {
+    const ck = localStorage.getItem('ph_mp_active_pid');
+    if (ck) localStorage.removeItem(ck);
+  } catch (e) {}
+});
+function stableRoomSid(code, user) {
+  const k = roomIdentityKeys(code, user);
+  try {
+    const old = sessionStorage.getItem(k.sessionKey);
     if (old && old.length > 6) return old;
-    const sid = 'sid-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-    sessionStorage.setItem(key, sid);
-    return sid;
-  } catch (e) {
-    return 'sid-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-  }
+  } catch (e) {}
+  // 跨标签/重开页面：复用持久身份，但另一标签页仍活跃时让新标签页使用独立身份
+  try {
+    const pid = localStorage.getItem(k.pidKey);
+    const claim = +(localStorage.getItem(k.claimKey) || 0);
+    if (pid && pid.length > 6 && Date.now() - claim > 4000) {
+      localStorage.setItem(k.claimKey, String(Date.now()));
+      localStorage.setItem('ph_mp_active_pid', k.claimKey);
+      try { sessionStorage.setItem(k.sessionKey, pid); } catch (e) {}
+      return pid;
+    }
+  } catch (e) {}
+  const sid = 'sid-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  try {
+    if (!localStorage.getItem(k.pidKey)) {
+      localStorage.setItem(k.pidKey, sid);
+      localStorage.setItem(k.claimKey, String(Date.now()));
+      localStorage.setItem('ph_mp_active_pid', k.claimKey);
+    }
+    sessionStorage.setItem(k.sessionKey, sid);
+  } catch (e) {}
+  return sid;
 }
 
 /** 房间用户：优先用登录信息，否则生成游客身份（存 localStorage 稳定） */
