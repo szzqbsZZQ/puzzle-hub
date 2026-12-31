@@ -225,6 +225,7 @@
       mySide: opts.net.mySide === 'ai' ? 'ai' : (opts.net.mySide === 'guest' ? 'guest' : 'host'),
       mySeat: typeof opts.net.mySeat === 'number' ? opts.net.mySeat : 0,
       oppName: opts.net.oppName || '对手',
+      spectator: !!opts.net.spectator,
       onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
       onCommand: typeof opts.net.onCommand === 'function' ? opts.net.onCommand : function () {},
     } : null;

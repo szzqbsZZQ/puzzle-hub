@@ -304,11 +304,12 @@ function mpGetSnapshot(code) {
   try { return JSON.parse(localStorage.getItem(mpSnapKey(code)) || 'null'); } catch (e) { return null; }
 }
 function mpSaveSnapshot(payload) {
-  if (mpRole !== 'host' || !mpRoom || !mpStarted) return;
+  // 未开始的房间也要保存快照：房主创建房间后刷新仍能恢复主持与席位，而不是被当成访客踢出
+  if (mpRole !== 'host' || !mpRoom) return;
   try {
     const snap = {
       code: mpRoom.code, game: mpGameType, cap: mpCap, timer: mpTimer, first: mpFirst,
-      seats: mpSeats, started: mpStarted, payload: payload || mpLastPayload || {},
+      seats: mpSeats, started: !!mpStarted, payload: payload || mpLastPayload || {},
       hostSid: mpRoom.sid, hostUid: String((mpMe && mpMe.id) || 'anon'), stateSeq: mpStateSeq,
       state: (mpGame && typeof mpGame.getState === 'function') ? mpGame.getState() : null,
       at: Date.now(),
@@ -514,6 +515,7 @@ function createRoom() {
   mpHostSid = mpRoom.sid;
   mpSeats = makeSeats(mpCap, mpRoom.sid, name);
   mpMySeat = 0;
+  mpSaveSnapshot(); // 创建即落盘，未开局刷新可恢复主持
   bindRoomEvents();
   // 立即显示房间码与界面，不等待 Realtime 订阅完成
   enterRoomUI();
@@ -581,8 +583,8 @@ function stopJoinRetry() { if (_joinRetry) { clearInterval(_joinRetry); _joinRet
 
 function broadcastRoomInfo() {
   if (!mpRoom || mpRole !== 'host') return;
-  // 座位变更即同步房主快照，避免刷新恢复时读回访客尚未入座的旧座位表
-  if (mpStarted && mpGame) mpSaveSnapshot(mpLastPayload);
+  // 座位/配置变更即同步房主快照，避免刷新恢复时读回访客尚未入座的旧座位表
+  mpSaveSnapshot(mpLastPayload);
   mpRoom.send('room_info', {
     game: mpGameType, cap: mpCap, timer: mpTimer, first: mpFirst,
     seats: mpSeats, hostSid: mpRoom.sid, hostUid: String((mpMe && mpMe.id) || 'anon'),
@@ -1148,8 +1150,8 @@ function leaveRoom(silentUrl) {
   stopJoinRetry();
   if (_startRetry) { clearInterval(_startRetry); _startRetry = null; }
   if (_timerTick) { clearInterval(_timerTick); _timerTick = null; }
-  // 房主退出前保存最新棋局快照，保证从「最近进入的房间」或房间链接能回到原对局
-  if (mpRole === 'host' && mpStarted) mpSaveSnapshot(mpLastPayload);
+  // 房主退出前保存最新房间/棋局快照，保证从「最近进入的房间」或房间链接能回到原对局
+  if (mpRole === 'host') mpSaveSnapshot(mpLastPayload);
   // 访客主动离开：通知房主释放座位（60 秒宽限内仍可凭房间码回到原座位）
   if (mpRoom && mpRole === 'guest') {
     try { mpRoom.send('seat_leave', {}); } catch (e) {}
@@ -1195,6 +1197,6 @@ window.addEventListener('popstate', () => {
 });
 
 window.addEventListener('beforeunload', () => {
-  if (mpRole === 'host' && mpStarted) mpSaveSnapshot(mpLastPayload);
+  if (mpRole === 'host') mpSaveSnapshot(mpLastPayload);
   if (mpRoom) mpRoom.close();
 });

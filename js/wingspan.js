@@ -224,6 +224,7 @@
       oppName: opts.net.oppName || '对手',
       hostName: opts.net.hostName || pname,
       guestName: opts.net.guestName || '对手',
+      spectator: !!opts.net.spectator,
       onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
       onCommand: typeof opts.net.onCommand === 'function' ? opts.net.onCommand : function () {},
     } : null;
@@ -1311,9 +1312,19 @@
       else if (t === 'swap') { state.phase = 'swap'; ok = true; }
       else if (t === 'cancel-play') { state.phase = 'action'; state.cube = null; ok = true; }
       else if (t === 'play-bird' && (state.phase === 'play_bird' || state.phase === 'action')) ok = playBird(pi, data.hand, data.col);
-      else if (t === 'food-pick' && state.phase === 'choose_food') { actFood(pi, data.key); ok = true; }
-      else if (t === 'draw-pick' && state.phase === 'choose_draw') { actDraw(pi, data.from || true); ok = true; }
-      else if (t === 'swap-pick' && state.phase === 'swap') { ok = swapFood(state.players[pi], data.key); if (ok) state.phase = 'action'; }
+      // 底部行动条会在一次弹窗后直接下发 pick 指令；房主在 action 阶段也要能原子执行，
+      // 否则访客取食物/抽牌/换食因缺少阶段切换指令而被静默丢弃
+      else if (t === 'food-pick' && (state.phase === 'choose_food' || state.phase === 'action')) {
+        if (state.phase === 'action') { state.phase = 'choose_food'; state.cube = 0; }
+        actFood(pi, data.key); ok = true;
+      }
+      else if (t === 'draw-pick' && (state.phase === 'choose_draw' || state.phase === 'action')) {
+        if (state.phase === 'action') { state.phase = 'choose_draw'; state.cube = 2; }
+        actDraw(pi, data.from || true); ok = true;
+      }
+      else if (t === 'swap-pick' && (state.phase === 'swap' || state.phase === 'action')) {
+        ok = swapFood(state.players[pi], data.key); if (ok) state.phase = 'action';
+      }
       else if (t === 'egg' && state.phase === 'action') { state.cube = 1; actEgg(pi); ok = true; }
       if (ok) {
         if (['play-bird', 'food-pick', 'draw-pick', 'egg'].indexOf(t) >= 0) {

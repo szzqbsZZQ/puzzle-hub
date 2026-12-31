@@ -132,6 +132,7 @@
       oppName: opts.net.oppName || '对手',
       hostName: opts.net.hostName || pname,
       guestName: opts.net.guestName || '对手',
+      spectator: !!opts.net.spectator,
       onState: typeof opts.net.onState === 'function' ? opts.net.onState : function () {},
       onCommand: typeof opts.net.onCommand === 'function' ? opts.net.onCommand : function () {},
     } : null;

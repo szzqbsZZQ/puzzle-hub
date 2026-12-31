@@ -300,6 +300,7 @@
       oppName: config.net.oppName || '对手',
       hostName: config.net.hostName || pname,
       guestName: config.net.guestName || '对手',
+      spectator: !!config.net.spectator,
       onState: typeof config.net.onState === 'function' ? config.net.onState : function () {},
       onCommand: typeof config.net.onCommand === 'function' ? config.net.onCommand : function () {},
     } : null;
