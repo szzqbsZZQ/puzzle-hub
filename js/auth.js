@@ -24,6 +24,8 @@ function setMode(next) {
   $('authTitle').textContent = isLogin ? '欢迎回来' : '创建账号';
   $('authSubtitle').textContent = isLogin ? '登录以继续你的脑力之旅' : '加入脑力大世界，开始挑战';
   $('authSubmit').textContent = isLogin ? '登录' : '注册';
+  const nameRow = $('nameRow');
+  if (nameRow) nameRow.style.display = isLogin ? 'none' : '';
   $('authHint').innerHTML = isLogin
     ? `还没有账号？<a href="${modeUrl('register')}" id="switchLink">免费注册</a>`
     : `已有账号？<a href="${modeUrl('login')}" id="switchLink">去登录</a>`;
@@ -61,8 +63,12 @@ function showError(msg) {
     btn.disabled = true; btn.textContent = '请稍候…';
     $('authError').classList.add('hidden');
     try {
-      if (mode === 'register') { await signUp(email, password); showToast('注册成功！'); }
-      else { await signIn(email, password); showToast('登录成功！'); }
+      if (mode === 'register') {
+        const name = ($('displayName') && $('displayName').value.trim()) || '';
+        if (!name) { showError('请输入名字（排行榜显示，不使用邮箱号）'); btn.disabled = false; btn.textContent = '注册'; return; }
+        await signUp(email, password, name);
+        showToast('注册成功！');
+      } else { await signIn(email, password); showToast('登录成功！'); }
       setTimeout(() => { location.href = safeNext(); }, 500);
     } catch (err) {
       let msg = err.message || '操作失败';

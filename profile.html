@@ -6,6 +6,7 @@
   <title>个人主页 · 脑力大世界</title>
   <link rel="icon" href="assets/sft-logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/arena.css" />
 </head>
 <body>
   <header class="navbar">
@@ -78,6 +79,10 @@
       <button class="modal-close" id="editClose">×</button>
       <h3>✏️ 编辑资料</h3>
       <div class="form-row" style="margin-top:16px">
+        <label>名字（排行榜显示）</label>
+        <input id="editName" maxlength="20" placeholder="请输入名字，不使用邮箱号" />
+      </div>
+      <div class="form-row">
         <label>个人简介</label>
         <textarea id="editBio" maxlength="200" placeholder="介绍一下自己吧（最多 200 字）" style="min-height:100px"></textarea>
       </div>

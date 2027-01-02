@@ -123,51 +123,65 @@
     return { rows: rows, cols: cols };
   }
 
-  /* ---------- 热身3：12×12 格点单环 ---------- */
+  /* ---------- 热身3：12×12 格点单环（覆盖全盘 144 点的随机哈密顿环） ---------- */
   function loop12(seed) {
-    const N = 12;
-    const rng = mulberry32(seed || Date.now());
-    const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-    for (let attempt = 0; attempt < 300; attempt++) {
-      const sr = 1 + Math.floor(rng() * (N - 2));
-      const sc = 1 + Math.floor(rng() * (N - 2));
-      const start = sr * N + sc;
-      const targetLen = 18 + Math.floor(rng() * 36);
-      const visited = new Uint8Array(N * N);
-      const path = [start];
-      visited[start] = 1;
-      let found = false;
-      function dfs(cur, depth) {
-        if (found || depth > targetLen) return;
-        const r = Math.floor(cur / N), c = cur % N;
-        const dirs = shuffle(DIRS.slice(), rng);
-        for (const [dr, dc] of dirs) {
-          const nr = r + dr, nc = c + dc;
-          if (nr < 0 || nr >= N || nc < 0 || nc >= N) continue;
-          const np = nr * N + nc;
-          if (np === start) {
-            if (depth >= 6) { path.push(start); found = true; }
-            return;
-          }
-          if (visited[np] || depth + 1 >= targetLen) continue;
-          visited[np] = 1; path.push(np);
-          dfs(np, depth + 1);
-          if (found) return;
-          path.pop(); visited[np] = 0;
-        }
-      }
-      dfs(start, 0);
-      if (!found) continue;
-      const grid = new Array(N * N).fill('.');
-      // 环上每个点：进入方向与离开方向相同则直穿(W)，否则转弯(B)
-      for (let i = 1; i < path.length - 1; i++) {
-        const a = path[i - 1], b = path[i], c = path[i + 1];
-        const straight = (a + c === 2 * b);
-        grid[b] = straight ? 'W' : 'B';
-      }
-      return { grid: grid.join(''), path: path };
+    const N = 12, V = N * N;
+    function neighbors(p) {
+      const r = Math.floor(p / N), c = p % N, out = [];
+      if (r > 0) out.push(p - N);
+      if (r < N - 1) out.push(p + N);
+      if (c > 0) out.push(p - 1);
+      if (c < N - 1) out.push(p + 1);
+      return out;
     }
-    return { grid: global.JZYZ_ARCHIVE.warm3.grid, path: [] };
+    // 蛇形哈密顿环作为起点
+    const base = [];
+    for (let r = 0; r < N; r++) {
+      if (r === 0) for (let c = 0; c < N; c++) base.push(r * N + c);
+      else if (r % 2 === 1) for (let c = N - 1; c >= 1; c--) base.push(r * N + c);
+      else for (let c = 1; c < N; c++) base.push(r * N + c);
+    }
+    for (let r = N - 1; r >= 1; r--) base.push(r * N);
+
+    // Backbite 随机游走：每次断开一处、重接端点，始终保持覆盖全部格点的单条路径
+    const start = 0;
+    let bestOrder = null, bestTurns = -1;
+    for (let round = 0; round < 8; round++) {
+      const rng = mulberry32(((seed || 1) + Math.imul(round + 1, 2654435761)) >>> 0);
+      let path = base.slice(), order = null;
+      const pos = new Int16Array(V);
+      for (let i = 0; i < V; i++) pos[path[i]] = i;
+      function backbite() {
+        const tail = path[V - 1];
+        const opts = neighbors(tail).filter(u => u !== start && u !== path[V - 2]);
+        if (!opts.length) return false;
+        const u = opts[Math.floor(rng() * opts.length)];
+        const k = pos[u];
+        path = path.slice(0, k + 1).concat([tail], path.slice(k + 1, V - 1).reverse());
+        for (let i = 0; i < V; i++) pos[path[i]] = i;
+        return true;
+      }
+      for (let i = 0; i < 80; i++) if (!backbite()) break;
+      for (let i = 0; i < 3000; i++) {
+        if (neighbors(start).includes(path[V - 1])) { order = path.slice(); break; }
+        if (!backbite()) break;
+      }
+      if (!order) continue;
+      let turns = 0;
+      for (let i = 0; i < order.length; i++) {
+        const p = order[i], a = order[(i - 1 + order.length) % order.length], b = order[(i + 1) % order.length];
+        if (a + b !== 2 * p) turns++;
+      }
+      if (turns > bestTurns) { bestTurns = turns; bestOrder = order; }
+      if (turns >= 45) break;
+    }
+    const order = bestOrder || base.slice();
+    const grid = new Array(V);
+    for (let i = 0; i < order.length; i++) {
+      const p = order[i], a = order[(i - 1 + order.length) % order.length], b = order[(i + 1) % order.length];
+      grid[p] = (a + b === 2 * p) ? 'W' : 'B';
+    }
+    return { grid: grid.join(''), path: order };
   }
 
   global.JZYZ_GEN = {

@@ -6,6 +6,7 @@
   <title>登录 / 注册 · 脑力大世界</title>
   <link rel="icon" href="assets/sft-logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/arena.css" />
 </head>
 <body class="auth-page">
   <header class="navbar">
@@ -27,6 +28,10 @@
         <button id="tabRegister" class="auth-tab" type="button">注册</button>
       </div>
       <form id="authForm" class="auth-form">
+        <div class="form-row" id="nameRow" style="display:none">
+          <label for="displayName">名字（排行榜显示）</label>
+          <input id="displayName" type="text" maxlength="20" placeholder="请输入你的名字" autocomplete="nickname" />
+        </div>
         <div class="form-row">
           <label for="email">邮箱</label>
           <input id="email" type="email" placeholder="you@example.com" autocomplete="email" required />

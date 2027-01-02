@@ -39,7 +39,6 @@
   let siteProfile = null;
   let current = null;
   let rankProject = 'warm1';
-  let rankMode = 'archive';
   let toastTimer = null;
 
   function loadScores() {
@@ -123,7 +122,7 @@
       if (error) throw error;
       const next = {};
       (data || []).forEach(row => {
-        if (!PROJECTS[row.project] || (row.mode !== 'archive' && row.mode !== 'random')) return;
+        if (!PROJECTS[row.project] || row.mode !== 'random') return;
         const key = keyOf(row.project, row.mode);
         if (!next[key]) next[key] = [];
         next[key].push({
@@ -142,6 +141,7 @@
     }
   }
   async function uploadCloudScore(play, rec) {
+    if (play.mode !== 'random') return false;
     if (IS_DEMO_MODE || typeof supabaseClient === 'undefined' || !supabaseClient) return false;
     if (!play.player.userId) throw new Error('请先登录网站账号再提交成绩');
     const payload = {
@@ -202,19 +202,19 @@
     const host = $('jzProjects');
     if (!host) return;
     host.innerHTML = Object.values(PROJECTS).map(p => {
-      const archive = bestOf(p.id, 'archive'), random = bestOf(p.id, 'random');
-      const label = cloudState === 'ready' ? '全服最佳' : '本机最佳';
+      const random = bestOf(p.id, 'random');
+      const label = cloudState === 'ready' ? '全服随机最佳' : '本机随机最佳';
       return `<article class="jz-card jz-project ${p.color}">
         <div class="jz-visual"><span class="jz-category">${p.tag}</span>${previewSvg(p.kind)}</div>
         <div class="jz-content">
           <h2>${p.title}</h2>
           <div class="jz-project-meta"><span>${p.spec}</span><span>${p.time}</span></div>
-          <div class="jz-best">${label} · 存档 <b>${archive ? fmt(archive.ms) : '--:--.-'}</b>　随机 <b>${random ? fmt(random.ms) : '--:--.-'}</b></div>
+          <div class="jz-best">${label} <b>${random ? fmt(random.ms) : '--:--.-'}</b></div>
           <details class="jz-rule-details"><summary>查看项目规则</summary><p>${p.rule}</p></details>
           <div class="jz-project-btns">
             <button class="jz-btn primary" data-open="${p.id}" data-mode="archive">存档盘面 →</button>
             <button class="jz-btn" data-open="${p.id}" data-mode="random">随机题目 →</button>
-            <button class="jz-btn jz-card-rank" data-rank="${p.id}" title="查看${p.short}排行榜">🏆<span>排行</span></button>
+            <button class="jz-btn jz-card-rank" data-rank="${p.id}" title="查看${p.short}随机题排行榜">🏆<span>排行</span></button>
           </div>
         </div>
       </article>`;
@@ -223,14 +223,13 @@
       btn.onclick = () => startPlay(btn.dataset.open, btn.dataset.mode);
     });
     host.querySelectorAll('[data-rank]').forEach(btn => {
-      btn.onclick = () => openRank(btn.dataset.rank, 'archive');
+      btn.onclick = () => openRank(btn.dataset.rank);
     });
   }
 
   /* ---------- 独立排行榜 ---------- */
-  function openRank(projectId, mode) {
+  function openRank(projectId) {
     rankProject = projectId || (current ? current.projectId : rankProject);
-    rankMode = mode || (current ? current.mode : rankMode);
     $('jzWinMask').classList.remove('is-open');
     $('jzRankMask').classList.add('is-open');
     renderRank();
@@ -238,13 +237,9 @@
   function closeRank() { $('jzRankMask').classList.remove('is-open'); }
   function renderRank() {
     if (!$('jzRankMask') || !$('jzRankMask').classList.contains('is-open')) return;
-    $('jzRankTitle').textContent = PROJECTS[rankProject].short + ' · 最佳排行';
-    document.querySelectorAll('[data-rank-mode]').forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.rankMode === rankMode);
-      btn.setAttribute('aria-selected', String(btn.dataset.rankMode === rankMode));
-    });
+    $('jzRankTitle').textContent = PROJECTS[rankProject].short + ' · 随机题最佳排行';
     renderRankStatus();
-    const list = rankedOf(rankProject, rankMode);
+    const list = rankedOf(rankProject, 'random');
     $('jzRankList').innerHTML = list.length
       ? `<ol class="jz-score-list">${list.slice(0, 100).map((s, i) =>
           `<li class="${siteUser && s.uid === 'user:' + siteUser.id ? 'is-me' : ''}" title="${escapeHtml(s.at ? new Date(s.at).toLocaleString('zh-CN') : '')}"><span class="jz-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
@@ -333,6 +328,8 @@
     $('jzSideInfo').innerHTML = `<b>${PROJECTS[projectId].short}</b> · ${mode === 'archive' ? '存档盘面' : '随机题目'}<div>题号 <strong>${escapeHtml(code)}</strong></div><div>成绩将以此网站账号记录</div>`;
     $('jzNewBtn').style.display = mode === 'random' ? '' : 'none';
     $('jzCodeBtn').style.display = mode === 'random' ? '' : 'none';
+    $('jzRankBtn').style.display = mode === 'random' ? '' : 'none';
+    $('jzWinRank').style.display = mode === 'random' ? '' : 'none';
     $('jzCheckNote').textContent = '';
     history.replaceState(null, '', playUrl(projectId, mode, code));
 
@@ -353,12 +350,17 @@
     play.finished = true;
     clearInterval(play.timer);
     const ms = Math.round(performance.now() - play.startAt);
-    const prev = bestOf(play.projectId, play.mode);
-    const rec = { uid: play.player.key, name: play.player.name, mode: play.mode, ms, seed: play.seed, at: new Date().toISOString() };
-    const key = keyOf(play.projectId, play.mode);
+    $('jzWinTime').textContent = fmt(ms);
+    if (play.mode !== 'random') {
+      $('jzWinNote').textContent = '存档盘面已完成，不计入排行榜；随机题目才计入全服排行。';
+      $('jzWinMask').classList.add('is-open');
+      return;
+    }
+    const prev = bestOf(play.projectId, 'random');
+    const rec = { uid: play.player.key, name: play.player.name, mode: 'random', ms, seed: play.seed, at: new Date().toISOString() };
+    const key = keyOf(play.projectId, 'random');
     if (!scores[key]) scores[key] = [];
     scores[key].push(rec); saveScores();
-    $('jzWinTime').textContent = fmt(ms);
     $('jzWinNote').textContent = '正在将本次成绩同步到全服排行榜…';
     $('jzWinMask').classList.add('is-open');
     let uploaded = false;
@@ -424,12 +426,11 @@
   $('jzCodeClose').onclick = $('jzCodeCancel').onclick = closeCode;
   $('jzCodeMask').onclick = e => { if (e.target === $('jzCodeMask')) closeCode(); };
   $('jzShareBtn').onclick = sharePuzzle;
-  $('jzRankBtn').onclick = () => current && openRank(current.projectId, current.mode);
+  $('jzRankBtn').onclick = () => current && openRank(current.projectId);
   $('jzRankClose').onclick = closeRank;
   $('jzRankMask').onclick = e => { if (e.target === $('jzRankMask')) closeRank(); };
-  document.querySelectorAll('[data-rank-mode]').forEach(btn => { btn.onclick = () => { rankMode = btn.dataset.rankMode; renderRank(); }; });
   $('jzWinBack').onclick = closeGame;
-  $('jzWinRank').onclick = () => current && openRank(current.projectId, current.mode);
+  $('jzWinRank').onclick = () => current && openRank(current.projectId);
   $('jzWinAgain').onclick = () => {
     if (!current) return;
     startPlay(current.projectId, current.mode, current.mode === 'archive' ? current.seed : undefined);

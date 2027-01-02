@@ -75,17 +75,22 @@ async function getSession() {
 async function signIn(email, password) {
   if (IS_DEMO_MODE) {
     if (!email || password.length < 6) throw new Error('请输入邮箱，且密码至少 6 位');
-    const name = email.split('@')[0] || '玩家';
-    const user = { id: 'demo-' + email, email, name };
+    const user = { id: 'demo-' + email, email, name: '玩家' };
     lsSet(K.USER, user); return user;
   }
   const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
   if (error) throw error; return data.user;
 }
 
-async function signUp(email, password) {
-  if (IS_DEMO_MODE) return signIn(email, password);
-  const { data, error } = await supabaseClient.auth.signUp({ email, password });
+async function signUp(email, password, name) {
+  const display = String(name || '').trim() || '玩家';
+  if (IS_DEMO_MODE) {
+    const user = { id: 'demo-' + email, email, name: display };
+    lsSet(K.USER, user); return user;
+  }
+  const { data, error } = await supabaseClient.auth.signUp({
+    email, password, options: { data: { name: display, username: display } },
+  });
   if (error) throw error; return data.user;
 }
 
@@ -96,7 +101,7 @@ async function signOut() {
 
 function userName(user) {
   if (!user) return '匿名';
-  return user.name || (user.user_metadata && user.user_metadata.name) || (user.email || '').split('@')[0] || '玩家';
+  return user.name || (user.user_metadata && user.user_metadata.name) || (user.user_metadata && user.user_metadata.username) || '玩家';
 }
 
 /* ============================================================

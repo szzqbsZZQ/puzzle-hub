@@ -71,6 +71,7 @@ function renderProfile(data) {
 }
 
 function openEditModal() {
+  $('editName').value = (overview && overview.username) || (currentProfile && currentProfile.username) || '';
   $('editBio').value = overview ? (overview.bio || '') : '';
   $('editResult').innerHTML = '';
   $('editModal').classList.remove('hidden');
@@ -86,8 +87,11 @@ function bindEvents() {
   $('editSave').onclick = async () => {
     if (!currentUser) return;
     const bio = $('editBio').value.trim();
+    const name = $('editName').value.trim();
+    if (!name) { $('editResult').innerHTML = '<div class="result-box result-no">名字不能为空</div>'; return; }
     const btn = $('editSave'); btn.disabled = true;
     try {
+      await updateUsername(currentUser.id, name);
       await updateBio(currentUser.id, bio);
       closeEditModal();
       showToast('资料已保存');

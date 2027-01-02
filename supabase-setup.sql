@@ -20,7 +20,7 @@ create or replace function public.handle_new_user()
 returns trigger as $$
 begin
   insert into public.profiles (id, username)
-  values (new.id, coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)))
+  values (new.id, coalesce(nullif(btrim(new.raw_user_meta_data->>'name'), ''), '选手' || upper(substr(replace(new.id::text, '-', ''), 1, 4))))
   on conflict (id) do nothing;
   return new;
 end;

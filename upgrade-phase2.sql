@@ -27,7 +27,7 @@ begin
   insert into public.profiles (id, username, role)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
+    coalesce(nullif(btrim(new.raw_user_meta_data->>'name'), ''), '选手' || upper(substr(replace(new.id::text, '-', ''), 1, 4))),
     new_role
   )
   on conflict (id) do nothing;
