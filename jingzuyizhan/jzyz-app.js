@@ -7,6 +7,8 @@
   const STORE_KEY = 'jzyz_scores_v1';
   const CLOUD_TABLE = 'jzyz_rank_records';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const INITIAL_SEARCH = location.search;
+  const INITIAL_HASH = location.hash;
   const ARCHIVE_CODES = { warm1: 'BACW1A', warm2: 'BACW2A', warm3: 'BACW3A' };
   const PROJECTS = {
     warm1: {
@@ -81,6 +83,16 @@
   }
   function accountName() {
     return (siteProfile && siteProfile.username) || (siteUser && userName(siteUser)) || '未登录';
+  }
+  async function ensureSession() {
+    if (siteUser) return siteUser;
+    try {
+      siteUser = await getSession();
+      siteProfile = siteUser ? await getMyProfile() : null;
+    } catch (e) { siteUser = null; siteProfile = null; }
+    $('jzAccountName').textContent = siteUser ? accountName() : '未登录';
+    $('jzLoginBtn').textContent = siteUser ? '账号已登录' : '登录 / 注册';
+    return siteUser;
   }
   function cloudReason(e) {
     const msg = String((e && e.message) || e || '云端不可用');
@@ -303,7 +315,7 @@
   async function startPlay(projectId, mode, requestedCode) {
     if (!PROJECTS[projectId] || (mode !== 'archive' && mode !== 'random')) return;
     const code = mode === 'archive' ? ARCHIVE_CODES[projectId] : String(requestedCode || randomCode()).toUpperCase();
-    if (!siteUser) { goLogin(projectId, mode, code); return; }
+    if (!await ensureSession()) { goLogin(projectId, mode, code); return; }
     if (mode === 'random' && !/^[A-Z0-9]{6}$/.test(code)) { toast('题目码须为 6 位字母或数字'); return; }
 
     destroyCurrent();
@@ -447,19 +459,12 @@
   async function init() {
     renderProjects();
     const cloudPromise = refreshCloudScores();
-    try {
-      siteUser = await getSession();
-      siteProfile = siteUser ? await getMyProfile() : null;
-    } catch (e) {
-      siteUser = null; siteProfile = null;
-    }
-    $('jzAccountName').textContent = siteUser ? accountName() : '未登录';
-    $('jzLoginBtn').textContent = siteUser ? '账号已登录' : '登录 / 注册';
-    const params = new URLSearchParams(location.search);
+    await ensureSession();
+    const params = new URLSearchParams(INITIAL_SEARCH);
     const project = params.get('project'), mode = params.get('mode');
-    if (PROJECTS[project] && (mode === 'archive' || mode === 'random')) {
+    if (PROJECTS[project] && (mode === 'archive' || mode === 'random') && !current) {
       await startPlay(project, mode, params.get('code') || undefined);
-    } else if (location.hash === '#predict') switchTab('predict');
+    } else if (INITIAL_HASH === '#predict' && !current) switchTab('predict');
     await cloudPromise;
   }
   init();
