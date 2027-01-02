@@ -65,6 +65,9 @@ function showError(msg) {
 function translateError(err) {
   const msg = (err && err.message) || '操作失败';
   if (msg === 'EMAIL_CONFIRM_REQUIRED') return '游客账号需要邮箱确认。请在 Supabase 控制台 → Authentication → Providers → Email 关闭「Confirm email」后重试（正式注册也会免确认）。';
+  if (msg.toLowerCase().includes('email rate limit exceeded') || msg.toLowerCase().includes('over_email_send_rate_limit'))
+    return '邮件发送额度已用完：Supabase 内置邮件服务每小时仅约 2 封。请在 Supabase 控制台 → Authentication → Providers → Email 关闭「Confirm email」（注册后直接登录、不再发信），或配置自定义 SMTP 提高额度。';
+  if (msg.includes('Email address not authorized')) return '内置邮件服务只发给项目团队成员邮箱。请关闭「Confirm email」，或配置自定义 SMTP。';
   if (msg.includes('Invalid login credentials')) return '邮箱或密码不正确';
   if (msg.includes('User already registered')) return '该邮箱已注册，请直接登录';
   if (msg.includes('Password should be at least')) return '密码至少需要 6 位';
