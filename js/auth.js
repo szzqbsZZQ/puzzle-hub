@@ -2,6 +2,20 @@
 
 let mode = 'login';
 
+function modeUrl(next) {
+  const p = new URLSearchParams(location.search);
+  p.set('mode', next);
+  return '?' + p.toString();
+}
+function safeNext() {
+  const raw = new URLSearchParams(location.search).get('next');
+  if (!raw) return 'index.html';
+  try {
+    const url = new URL(raw, location.origin);
+    return url.origin === location.origin ? (url.pathname + url.search + url.hash) : 'index.html';
+  } catch (e) { return 'index.html'; }
+}
+
 function setMode(next) {
   mode = next;
   const isLogin = mode === 'login';
@@ -11,13 +25,13 @@ function setMode(next) {
   $('authSubtitle').textContent = isLogin ? '登录以继续你的脑力之旅' : '加入脑力大世界，开始挑战';
   $('authSubmit').textContent = isLogin ? '登录' : '注册';
   $('authHint').innerHTML = isLogin
-    ? '还没有账号？<a href="?mode=register" id="switchLink">免费注册</a>'
-    : '已有账号？<a href="?mode=login" id="switchLink">去登录</a>';
+    ? `还没有账号？<a href="${modeUrl('register')}" id="switchLink">免费注册</a>`
+    : `已有账号？<a href="${modeUrl('login')}" id="switchLink">去登录</a>`;
   $('authError').classList.add('hidden');
   $('switchLink').addEventListener('click', (e) => {
     e.preventDefault();
     setMode(mode === 'login' ? 'register' : 'login');
-    history.replaceState(null, '', '?mode=' + mode);
+    history.replaceState(null, '', modeUrl(mode));
   });
 }
 
@@ -36,8 +50,8 @@ function showError(msg) {
 
   const params = new URLSearchParams(location.search);
   setMode(params.get('mode') === 'register' ? 'register' : 'login');
-  $('tabLogin').addEventListener('click', () => setMode('login'));
-  $('tabRegister').addEventListener('click', () => setMode('register'));
+  $('tabLogin').addEventListener('click', () => { setMode('login'); history.replaceState(null, '', modeUrl('login')); });
+  $('tabRegister').addEventListener('click', () => { setMode('register'); history.replaceState(null, '', modeUrl('register')); });
 
   $('authForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -49,7 +63,7 @@ function showError(msg) {
     try {
       if (mode === 'register') { await signUp(email, password); showToast('注册成功！'); }
       else { await signIn(email, password); showToast('登录成功！'); }
-      setTimeout(() => { location.href = 'index.html'; }, 500);
+      setTimeout(() => { location.href = safeNext(); }, 500);
     } catch (err) {
       let msg = err.message || '操作失败';
       if (msg.includes('Invalid login credentials')) msg = '邮箱或密码不正确';

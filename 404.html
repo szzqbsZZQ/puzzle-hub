@@ -31,7 +31,7 @@
     if (base.charAt(base.length - 1) !== '/') base += '/';
     var target = room
       ? base + 'multiplayer.html?code=' + room[2].toUpperCase() + '&frompath=1'
-      : jz ? base + 'jingzuyizhan/index.html' + location.hash
+      : jz ? base + 'jingzuyizhan/index.html' + location.search + location.hash
       : base + 'index.html';
     if (path !== target) location.replace(location.origin + target);
   })();
