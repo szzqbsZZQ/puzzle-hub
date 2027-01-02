@@ -105,6 +105,105 @@ function userName(user) {
 }
 
 /* ============================================================
+ * 游客渠道：输入名字 -> 生成 8 位游客代码 -> 云端隐藏账号
+ *   游客代码可用来回到原账号；转正为邮箱账号时 uid 不变，成绩不丢
+ * ============================================================ */
+const GUEST_DOMAIN = 'puzzle-hub.local';
+const GUEST_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function guestCodeOf(user) {
+  if (!user) return '';
+  const md = user.user_metadata || {};
+  if (md.guest_code) return String(md.guest_code).toUpperCase();
+  if (user.email && user.email.endsWith('@' + GUEST_DOMAIN)) {
+    return String(user.email.split('@')[0]).replace(/^guest-/i, '').toUpperCase();
+  }
+  return '';
+}
+function isGuestUser(user) {
+  return !!(user && user.email && String(user.email).endsWith('@' + GUEST_DOMAIN));
+}
+function newGuestCode() {
+  let code = '', bytes = new Uint8Array(8);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < 8; i++) bytes[i] = Math.floor(Math.random() * 256);
+  for (let i = 0; i < 8; i++) code += GUEST_CHARS[bytes[i] % GUEST_CHARS.length];
+  return code;
+}
+function guestHash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36).toUpperCase().padStart(7, '0');
+}
+function guestEmail(code) { return 'guest-' + code.toLowerCase() + '@' + GUEST_DOMAIN; }
+function guestPassword(code) { return 'Gz9!' + code + guestHash('BAC-' + code); }
+
+/** 用已有游客代码回到原游客账号 */
+async function guestSignInWithCode(code) {
+  const c = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length !== 8) throw new Error('游客代码是 8 位字母或数字');
+  if (IS_DEMO_MODE) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('ph_guest_' + c) || 'null'); } catch (e) {}
+    if (!saved) throw new Error('本机找不到这个游客代码');
+    lsSet(K.USER, saved);
+    return { user: saved, code: c };
+  }
+  const { data, error } = await supabaseClient.auth.signInWithPassword({
+    email: guestEmail(c), password: guestPassword(c),
+  });
+  if (error) throw new Error(/Invalid login|credentials/i.test(error.message)
+    ? '游客代码无效，或该游客已经转正，请用邮箱密码登录'
+    : error.message);
+  return { user: data.user, code: c };
+}
+
+/** 输入名字，生成新游客代码并登录 */
+async function guestSignUp(name) {
+  const display = String(name || '').trim().slice(0, 20) || '游客';
+  const code = newGuestCode();
+  const email = guestEmail(code), password = guestPassword(code);
+  if (IS_DEMO_MODE) {
+    const user = { id: 'demo-guest-' + code, email, name: display,
+      user_metadata: { name: display, username: display, guest_code: code } };
+    lsSet(K.USER, user);
+    try { localStorage.setItem('ph_guest_' + code, JSON.stringify(user)); } catch (e) {}
+    return { user, code };
+  }
+  const { data, error } = await supabaseClient.auth.signUp({
+    email, password, options: { data: { name: display, username: display, guest_code: code } },
+  });
+  if (error) throw error;
+  let user = data.user;
+  if (!data.session) {
+    const { data: signed, error: signErr } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (signErr) {
+      if (/confirm|Email not confirmed/i.test(signErr.message)) throw new Error('EMAIL_CONFIRM_REQUIRED');
+      throw signErr;
+    }
+    user = signed.user;
+  }
+  return { user, code };
+}
+
+/** 游客转正：同一 uid，名字、成绩、排行榜记录全部保留 */
+async function convertGuestAccount(email, password) {
+  const mail = String(email || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) throw new Error('请输入有效邮箱');
+  if (String(password || '').length < 6) throw new Error('密码至少 6 位');
+  if (IS_DEMO_MODE) {
+    const user = lsGet(K.USER, null);
+    if (!user) throw new Error('请先登录游客账号');
+    user.email = mail; delete user.is_guest;
+    lsSet(K.USER, user);
+    return user;
+  }
+  const { data, error } = await supabaseClient.auth.updateUser({ email: mail, password });
+  if (error) throw error;
+  return data.user;
+}
+
+/* ============================================================
  * 统计（首页）
  * ============================================================ */
 async function getStats() {

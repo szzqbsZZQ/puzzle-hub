@@ -11,7 +11,7 @@
 <body class="auth-page">
   <header class="navbar">
     <div class="nav-inner">
-      <a href="index.html" class="brand"><img src="assets/sft-logo.svg" alt="SFT" class="brand-logo"><span>脑力大世界</span></a>
+      <a href="index.html" class="brand"><img src="assets/sft-logo.svg" alt="BAC" class="brand-logo"><span>脑力大世界</span></a>
       <nav class="nav-actions"><a href="index.html" class="btn btn-ghost">返回首页</a></nav>
     </div>
   </header>
@@ -23,27 +23,41 @@
         <h1 id="authTitle">欢迎回来</h1>
         <p id="authSubtitle">登录以继续你的脑力之旅</p>
       </div>
-      <div class="auth-tabs">
+      <div class="auth-tabs" id="authTabs">
         <button id="tabLogin" class="auth-tab active" type="button">登录</button>
         <button id="tabRegister" class="auth-tab" type="button">注册</button>
+        <button id="tabGuest" class="auth-tab" type="button">游客</button>
       </div>
       <form id="authForm" class="auth-form">
         <div class="form-row" id="nameRow" style="display:none">
           <label for="displayName">名字（排行榜显示）</label>
           <input id="displayName" type="text" maxlength="20" placeholder="请输入你的名字" autocomplete="nickname" />
         </div>
-        <div class="form-row">
-          <label for="email">邮箱</label>
-          <input id="email" type="email" placeholder="you@example.com" autocomplete="email" required />
+        <div class="form-row" id="guestCodeRow" style="display:none">
+          <label for="guestCodeInput">已有游客代码（可选）</label>
+          <input id="guestCodeInput" maxlength="8" placeholder="输入 8 位代码可回到原账号" autocapitalize="characters" />
+          <small class="form-tip">留空则只需输入名字，系统会生成一个新游客代码。</small>
         </div>
-        <div class="form-row">
+        <div class="form-row" id="emailRow">
+          <label for="email">邮箱</label>
+          <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
+        </div>
+        <div class="form-row" id="passwordRow">
           <label for="password">密码</label>
-          <input id="password" type="password" placeholder="至少 6 位" autocomplete="current-password" required />
+          <input id="password" type="password" placeholder="至少 6 位" autocomplete="current-password" />
         </div>
         <p id="authError" class="auth-error hidden"></p>
         <button id="authSubmit" type="submit" class="btn btn-primary btn-block">登录</button>
       </form>
       <p class="auth-hint" id="authHint">还没有账号？<a href="?mode=register" id="switchLink">免费注册</a></p>
+
+      <div id="guestResult" class="guest-result hidden">
+        <h2>🎫 你的游客代码已生成</h2>
+        <div class="guest-code" id="guestResultCode"></div>
+        <p>请保存这串代码：换设备或清除浏览器数据后，在「游客」页输入它即可回到同一账号。<br />之后可在右上角菜单点「转正为正式账号」绑定邮箱密码，名字和成绩都会保留。</p>
+        <button id="guestCopy" type="button" class="btn btn-ghost btn-block">复制游客代码</button>
+        <button id="guestContinue" type="button" class="btn btn-primary btn-block">开始游玩</button>
+      </div>
     </div>
   </main>
 

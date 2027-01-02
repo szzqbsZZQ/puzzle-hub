@@ -89,8 +89,9 @@
       siteUser = await getSession();
       siteProfile = siteUser ? await getMyProfile() : null;
     } catch (e) { siteUser = null; siteProfile = null; }
-    $('jzAccountName').textContent = siteUser ? accountName() : '未登录';
-    $('jzLoginBtn').textContent = siteUser ? '账号已登录' : '登录 / 注册';
+    const gcode = isGuestUser(siteUser) ? guestCodeOf(siteUser) : '';
+    $('jzAccountName').textContent = siteUser ? accountName() + (gcode ? ' · 🎫' + gcode : '') : '未登录';
+    $('jzLoginBtn').textContent = gcode ? '转正 ↗' : siteUser ? '账号已登录' : '登录 / 注册';
     return siteUser;
   }
   function cloudReason(e) {
@@ -324,8 +325,9 @@
     $('jzGameTitle').textContent = PROJECTS[projectId].title;
     $('jzGameSub').textContent = (mode === 'archive' ? '存档盘面' : '随机题目') + ' · 题号 ' + code + ' · ' + PROJECTS[projectId].spec;
     $('jzGameRule').textContent = PROJECTS[projectId].rule;
-    $('jzIdentity').innerHTML = `网站账号 <b>${escapeHtml(player.name)}</b>`;
-    $('jzSideInfo').innerHTML = `<b>${PROJECTS[projectId].short}</b> · ${mode === 'archive' ? '存档盘面' : '随机题目'}<div>题号 <strong>${escapeHtml(code)}</strong></div><div>成绩将以此网站账号记录</div>`;
+    const gcode = isGuestUser(siteUser) ? guestCodeOf(siteUser) : '';
+    $('jzIdentity').innerHTML = (gcode ? '游客账号 🎫' + escapeHtml(gcode) : '网站账号') + ` <b>${escapeHtml(player.name)}</b>`;
+    $('jzSideInfo').innerHTML = `<b>${PROJECTS[projectId].short}</b> · ${mode === 'archive' ? '存档盘面' : '随机题目'}<div>题号 <strong>${escapeHtml(code)}</strong></div><div>成绩将以此${gcode ? '游客' : '网站'}账号记录</div>`;
     $('jzNewBtn').style.display = mode === 'random' ? '' : 'none';
     $('jzCodeBtn').style.display = mode === 'random' ? '' : 'none';
     $('jzRankBtn').style.display = mode === 'random' ? '' : 'none';
@@ -411,7 +413,12 @@
     if (!current) return;
     e.preventDefault(); closeGame();
   };
-  $('jzLoginBtn').onclick = () => siteUser ? toast('当前已登录：' + accountName()) : goLogin();
+  $('jzLoginBtn').onclick = () => {
+    if (isGuestUser(siteUser)) {
+      location.href = 'login.html?mode=convert&next=' + encodeURIComponent(location.pathname + location.search);
+    } else if (siteUser) toast('当前已登录：' + accountName());
+    else goLogin();
+  };
   $('jzTabArchive').onclick = () => { history.replaceState(null, '', location.pathname); switchTab('archive'); };
   $('jzTabPredict').onclick = () => { history.replaceState(null, '', '#predict'); switchTab('predict'); };
   $('jzNewBtn').onclick = () => current && startPlay(current.projectId, 'random');

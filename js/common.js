@@ -97,7 +97,9 @@ async function renderAuthUI() {
   if (loggedIn) {
     const chip = $('userChip');
     if (chip) {
-      chip.textContent = '👋 ' + displayName() + (currentProfile && currentProfile.role === 'admin' ? ' 👑' : '');
+      chip.textContent = '👋 ' + displayName()
+        + (isGuestUser(currentUser) ? ' 🎫' : '')
+        + (currentProfile && currentProfile.role === 'admin' ? ' 👑' : '');
       chip.title = displayName();
       chip.classList.add('user-menu-trigger');
       chip.onclick = (e) => { e.stopPropagation(); toggleUserMenu(); };
@@ -229,13 +231,21 @@ function buildUserMenu(loggedIn) {
   if (!loggedIn) { menu.classList.add('hidden'); return; }
   const adminLinks = (currentProfile && currentProfile.role === 'admin')
     ? `<a href="admin.html" class="user-menu-item">🛡️ 管理后台</a>` : '';
+  const guestCode = isGuestUser(currentUser) ? guestCodeOf(currentUser) : '';
+  const guestLinks = guestCode ? `
+    <div class="user-menu-guest">🎫 游客代码 <b>${escapeHtml(guestCode)}</b></div>
+    <button class="user-menu-item" id="menuGuestCopy">📋 复制游客代码</button>
+    <a href="login.html?mode=convert&next=${encodeURIComponent(location.pathname + location.search)}" class="user-menu-item">⬆️ 转正为正式账号</a>
+  ` : '';
   menu.innerHTML = `
     <div class="user-menu-head">${escapeHtml((currentProfile && currentProfile.username) || userName(currentUser))}</div>
+    ${guestLinks}
     <a href="profile.html" class="user-menu-item">👤 个人主页</a>
     <button class="user-menu-item" id="menuRename">✏️ 修改昵称</button>
     ${adminLinks}
     <button class="user-menu-item" id="menuLogout">🚪 退出登录</button>
   `;
+  if (guestCode) $('menuGuestCopy').onclick = () => { menu.classList.add('hidden'); copyText(guestCode, '游客代码已复制'); };
   $('menuRename').onclick = () => {
     menu.classList.add('hidden');
     openRenameModal(currentUser.id, (currentProfile && currentProfile.username) || userName(currentUser));
