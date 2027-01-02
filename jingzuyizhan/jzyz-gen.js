@@ -124,12 +124,13 @@
   }
 
   /* ---------- 热身3：12×12 格点单环 ----------
-   * 参考官方存档：全盘 144 格只放 47 个珍珠点（38 W / 9 B），其余为空。
+   * 参考官方存档的点数密度：全盘 144 格只放 47 个珍珠点，其余为空。
+   * 黑（转弯）/白（直穿）比例按题号随机分配，不必与存档完全一致。
    * 先随机打乱出一条覆盖全盘的单环，再沿环均匀挑 47 个点标为 W/B，
    * 环上其余格点留空（'.'），环线可穿过但不显示圆点。
    * ------------------------------------------------------------ */
   function loop12(seed) {
-    const N = 12, V = N * N, DOT_COUNT = 47, WANT_B = 9;
+    const N = 12, V = N * N, DOT_COUNT = 47;
     function neighbors(p) {
       const r = Math.floor(p / N), c = p % N, out = [];
       if (r > 0) out.push(p - N);
@@ -187,7 +188,7 @@
       straight[i] = (a + b === 2 * p) ? 1 : 0;
     }
 
-    // 沿环分成 47 段，每段取一点，珍珠散布全盘；按存档比例控制转弯点数量
+    // 沿环分成 47 段，每段取一点，珍珠散布全盘
     const segs = [];
     for (let s = 0; s < DOT_COUNT; s++) {
       const lo = Math.floor(s * len / DOT_COUNT), hi = Math.floor((s + 1) * len / DOT_COUNT);
@@ -200,24 +201,30 @@
       return cand.length ? cand[Math.floor(rng() * cand.length)] : -1;
     });
     const turnCount = () => picks.filter(i => i >= 0 && !straight[i]).length;
-    // 转弯珍珠过多：换成本段或相邻段的直穿点
-    let guard = 0;
-    while (turnCount() > WANT_B + 2 && guard++ < 60) {
-      const s = Math.floor(rng() * DOT_COUNT), cur = picks[s];
+    // 黑白点数量按题号浮动：黑点约 8~20 个，其余为白点
+    const wantB = 8 + Math.floor(rng() * 13);
+    function nearCandidates(s, useStraight) {
+      const out = [];
+      for (let t = s - 1; t <= s + 1; t++) {
+        const seg = segs[(t + DOT_COUNT) % DOT_COUNT];
+        out.push(...(useStraight ? seg.straightIdx : seg.turnIdx));
+      }
+      return out.filter(i => !picks.includes(i));
+    }
+    // 黑点过多：换成本段或相邻段的白点
+    for (const s of shuffle(segs.map((_, i) => i), rng)) {
+      if (turnCount() <= wantB + 1) break;
+      const cur = picks[s];
       if (cur < 0 || straight[cur]) continue;
-      let cand = [];
-      for (let t = s - 1; t <= s + 1; t++) cand.push(...segs[(t + DOT_COUNT) % DOT_COUNT].straightIdx);
-      cand = cand.filter(i => !picks.includes(i));
+      const cand = nearCandidates(s, true);
       if (cand.length) picks[s] = cand[Math.floor(rng() * cand.length)];
     }
-    // 转弯珍珠不足：把部分直穿珍珠换成同段的转弯点
-    guard = 0;
-    while (turnCount() < WANT_B - 2 && guard++ < 60) {
-      const s = Math.floor(rng() * DOT_COUNT), cur = picks[s];
+    // 黑点不足：把部分白点换成本段或相邻段的黑点
+    for (const s of shuffle(segs.map((_, i) => i), rng)) {
+      if (turnCount() >= wantB - 1) break;
+      const cur = picks[s];
       if (cur < 0 || !straight[cur]) continue;
-      let cand = [];
-      for (let t = s - 1; t <= s + 1; t++) cand.push(...segs[(t + DOT_COUNT) % DOT_COUNT].turnIdx);
-      cand = cand.filter(i => !picks.includes(i));
+      const cand = nearCandidates(s, false);
       if (cand.length) picks[s] = cand[Math.floor(rng() * cand.length)];
     }
     const grid = new Array(V).fill('.');
