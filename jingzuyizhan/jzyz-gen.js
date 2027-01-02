@@ -123,9 +123,13 @@
     return { rows: rows, cols: cols };
   }
 
-  /* ---------- 热身3：12×12 格点单环（覆盖全盘 144 点的随机哈密顿环） ---------- */
+  /* ---------- 热身3：12×12 格点单环 ----------
+   * 参考官方存档：全盘 144 格只放 47 个珍珠点（38 W / 9 B），其余为空。
+   * 先随机打乱出一条覆盖全盘的单环，再沿环均匀挑 47 个点标为 W/B，
+   * 环上其余格点留空（'.'），环线可穿过但不显示圆点。
+   * ------------------------------------------------------------ */
   function loop12(seed) {
-    const N = 12, V = N * N;
+    const N = 12, V = N * N, DOT_COUNT = 47, WANT_B = 9;
     function neighbors(p) {
       const r = Math.floor(p / N), c = p % N, out = [];
       if (r > 0) out.push(p - N);
@@ -143,7 +147,7 @@
     }
     for (let r = N - 1; r >= 1; r--) base.push(r * N);
 
-    // Backbite 随机游走：每次断开一处、重接端点，始终保持覆盖全部格点的单条路径
+    // Backbite 随机游走：断开一处、重接端点，保持单条路径并打乱环的形状
     const start = 0;
     let bestOrder = null, bestTurns = -1;
     for (let round = 0; round < 8; round++) {
@@ -175,12 +179,49 @@
       if (turns > bestTurns) { bestTurns = turns; bestOrder = order; }
       if (turns >= 45) break;
     }
-    const order = bestOrder || base.slice();
-    const grid = new Array(V);
-    for (let i = 0; i < order.length; i++) {
-      const p = order[i], a = order[(i - 1 + order.length) % order.length], b = order[(i + 1) % order.length];
-      grid[p] = (a + b === 2 * p) ? 'W' : 'B';
+    const order = bestOrder || base.slice(), len = order.length;
+    const rng = mulberry32(((seed || 1) ^ 0x9e3779b9) >>> 0);
+    const straight = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      const p = order[i], a = order[(i - 1 + len) % len], b = order[(i + 1) % len];
+      straight[i] = (a + b === 2 * p) ? 1 : 0;
     }
+
+    // 沿环分成 47 段，每段取一点，珍珠散布全盘；按存档比例控制转弯点数量
+    const segs = [];
+    for (let s = 0; s < DOT_COUNT; s++) {
+      const lo = Math.floor(s * len / DOT_COUNT), hi = Math.floor((s + 1) * len / DOT_COUNT);
+      const straightIdx = [], turnIdx = [];
+      for (let i = lo; i < hi; i++) (straight[i] ? straightIdx : turnIdx).push(i);
+      segs.push({ straightIdx, turnIdx });
+    }
+    const picks = segs.map(seg => {
+      const cand = seg.straightIdx.length ? seg.straightIdx : seg.turnIdx;
+      return cand.length ? cand[Math.floor(rng() * cand.length)] : -1;
+    });
+    const turnCount = () => picks.filter(i => i >= 0 && !straight[i]).length;
+    // 转弯珍珠过多：换成本段或相邻段的直穿点
+    let guard = 0;
+    while (turnCount() > WANT_B + 2 && guard++ < 60) {
+      const s = Math.floor(rng() * DOT_COUNT), cur = picks[s];
+      if (cur < 0 || straight[cur]) continue;
+      let cand = [];
+      for (let t = s - 1; t <= s + 1; t++) cand.push(...segs[(t + DOT_COUNT) % DOT_COUNT].straightIdx);
+      cand = cand.filter(i => !picks.includes(i));
+      if (cand.length) picks[s] = cand[Math.floor(rng() * cand.length)];
+    }
+    // 转弯珍珠不足：把部分直穿珍珠换成同段的转弯点
+    guard = 0;
+    while (turnCount() < WANT_B - 2 && guard++ < 60) {
+      const s = Math.floor(rng() * DOT_COUNT), cur = picks[s];
+      if (cur < 0 || !straight[cur]) continue;
+      let cand = [];
+      for (let t = s - 1; t <= s + 1; t++) cand.push(...segs[(t + DOT_COUNT) % DOT_COUNT].turnIdx);
+      cand = cand.filter(i => !picks.includes(i));
+      if (cand.length) picks[s] = cand[Math.floor(rng() * cand.length)];
+    }
+    const grid = new Array(V).fill('.');
+    for (const i of picks) if (i >= 0) grid[order[i]] = straight[i] ? 'W' : 'B';
     return { grid: grid.join(''), path: order };
   }
 
