@@ -105,6 +105,28 @@
     </div>
   </div>
 
+  <div class="jz-mask" id="jzAccountMask" role="dialog" aria-modal="true" aria-labelledby="jzAccountTitle">
+    <div class="jz-modal">
+      <button class="jz-modal-close" id="jzAccountClose" aria-label="关闭">×</button>
+      <h2 id="jzAccountTitle">账号设置</h2>
+      <p>三个项目无需注册、无需邮箱，也不发送任何邮件即可游玩；成绩保存在本机。</p>
+      <div class="jz-identity" id="jzAccountIdentity"></div>
+      <form id="jzAccountForm" autocomplete="off">
+        <div class="jz-field"><label for="jzAccountNameInput">显示名字</label><input id="jzAccountNameInput" maxlength="20" placeholder="输入名字" /></div>
+        <div class="jz-note" id="jzAccountNote"></div>
+        <div class="jz-modal-actions">
+          <button type="button" class="jz-btn" id="jzAccountCopy">复制游客代码</button>
+          <button type="submit" class="jz-btn primary">保存名字</button>
+        </div>
+      </form>
+      <div class="jz-account-extra" id="jzAccountGuestExtra">
+        <div class="jz-field"><label for="jzAccountCodeInput">已有游客代码</label><input id="jzAccountCodeInput" maxlength="8" placeholder="输入 8 位代码" autocapitalize="characters" /></div>
+        <button type="button" class="jz-btn sm" id="jzAccountRestore">回到该身份</button>
+        <a class="jz-account-link" id="jzAccountLogin" href="login.html">登录正式账号（可选，参与全服排行）↗</a>
+      </div>
+    </div>
+  </div>
+
   <div class="jz-mask" id="jzWinMask" role="dialog" aria-modal="true" aria-labelledby="jzWinTitle">
     <div class="jz-modal jz-result">
       <div class="jz-result-ico">✓</div>

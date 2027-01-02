@@ -65,6 +65,10 @@
   function keyOf(projectId, mode) { return projectId + '_' + mode; }
   function recordsFor(projectId, mode) {
     const key = keyOf(projectId, mode);
+    // 本机游客的成绩只存在本设备，与全服成绩合并展示，保证自己能看到刚完成的成绩
+    if (cloudState === 'ready' && isLocalPlayer()) {
+      return (cloudScores[key] || []).concat(scores[key] || []);
+    }
     return (cloudState === 'ready' ? cloudScores[key] : scores[key]) || [];
   }
   function bestOf(projectId, mode) {
@@ -81,17 +85,27 @@
     return [...map.values()].sort((a, b) => Number(a.ms) - Number(b.ms) || String(a.at || '').localeCompare(String(b.at || '')));
   }
   function accountName() {
-    return (siteProfile && siteProfile.username) || (siteUser && userName(siteUser)) || '未登录';
+    return (siteProfile && siteProfile.username) || (siteUser && userName(siteUser)) || '游客';
   }
+  function isLocalPlayer() { return !!(siteUser && siteUser.is_local_guest); }
+  function myKey() {
+    if (!siteUser) return '';
+    return isLocalPlayer() ? 'guest:' + guestCodeOf(siteUser) : 'user:' + siteUser.id;
+  }
+  function renderAccount() {
+    const gcode = isGuestUser(siteUser) ? guestCodeOf(siteUser) : '';
+    $('jzAccountName').textContent = accountName() + (gcode ? ' · 🎫' + gcode : '');
+    $('jzLoginBtn').textContent = '账号设置';
+  }
+  /* 游玩不需要账号：没有网站账号时自动建立纯本机游客身份，不发任何邮件 */
   async function ensureSession() {
     if (siteUser) return siteUser;
     try {
       siteUser = await getSession();
       siteProfile = siteUser ? await getMyProfile() : null;
     } catch (e) { siteUser = null; siteProfile = null; }
-    const gcode = isGuestUser(siteUser) ? guestCodeOf(siteUser) : '';
-    $('jzAccountName').textContent = siteUser ? accountName() + (gcode ? ' · 🎫' + gcode : '') : '未登录';
-    $('jzLoginBtn').textContent = gcode ? '转正 ↗' : siteUser ? '账号已登录' : '登录 / 注册';
+    if (!siteUser) siteUser = getLocalGuest() || createLocalGuest('游客');
+    renderAccount();
     return siteUser;
   }
   function cloudReason(e) {
@@ -143,8 +157,9 @@
   }
   async function uploadCloudScore(play, rec) {
     if (play.mode !== 'random') return false;
+    if (isLocalPlayer()) return false; // 本机游客成绩只记本机，不触发任何云端认证
     if (IS_DEMO_MODE || typeof supabaseClient === 'undefined' || !supabaseClient) return false;
-    if (!play.player.userId) throw new Error('请先登录网站账号再提交成绩');
+    if (!play.player.userId) return false;
     const payload = {
       user_id: play.player.userId,
       player_key: play.player.key,
@@ -162,13 +177,15 @@
     const note = $('jzCloudNote');
     note.className = 'jz-cloud-note' + (cloudState === 'ready' ? ' is-ready' : cloudState === 'local' ? ' is-local' : '');
     note.textContent = cloudState === 'ready'
-      ? '全服排行榜已连接 · 每位网站账号按最佳用时排名'
-      : cloudState === 'local' ? '云端未连接：' + cloudError + '。当前仅显示本机成绩。' : '正在连接全服排行榜…';
+      ? (isLocalPlayer() ? '免注册直接游玩 · 本机成绩与全服榜合并显示（本机成绩仅存此设备）；登录正式账号可同步到全服'
+        : '全服排行榜已连接 · 每位网站账号按最佳用时排名')
+      : cloudState === 'local' ? '云端未连接：' + cloudError + '。当前仅显示本机成绩，不影响游玩。' : '正在连接全服排行榜…';
     note.title = cloudError;
     if ($('jzRankMask').classList.contains('is-open')) renderRankStatus();
   }
   function renderRankStatus() {
-    $('jzRankStatus').textContent = cloudState === 'ready' ? '全服同步 · 自动记录完成成绩'
+    $('jzRankStatus').textContent = cloudState === 'ready'
+      ? (isLocalPlayer() ? '全服成绩 + 本机成绩合并显示 · 本机成绩仅存在此设备' : '全服同步 · 自动记录完成成绩')
       : cloudState === 'local' ? '本机成绩 · ' + cloudError : '正在读取全服成绩…';
   }
 
@@ -243,8 +260,8 @@
     const list = rankedOf(rankProject, 'random');
     $('jzRankList').innerHTML = list.length
       ? `<ol class="jz-score-list">${list.slice(0, 100).map((s, i) =>
-          `<li class="${siteUser && s.uid === 'user:' + siteUser.id ? 'is-me' : ''}" title="${escapeHtml(s.at ? new Date(s.at).toLocaleString('zh-CN') : '')}"><span class="jz-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
-           <span class="jz-score-who">${escapeHtml(s.name)}${siteUser && s.uid === 'user:' + siteUser.id ? ' <small>我</small>' : ''}</span>
+          `<li class="${s.uid === myKey() ? 'is-me' : ''}" title="${escapeHtml(s.at ? new Date(s.at).toLocaleString('zh-CN') : '')}"><span class="jz-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
+           <span class="jz-score-who">${escapeHtml(s.name)}${s.uid === myKey() ? ' <small>我</small>' : ''}</span>
            <span class="jz-score-code">${escapeHtml(s.seed || '')}</span><span class="jz-score-time">${fmt(s.ms)}</span></li>`).join('')}</ol>`
       : '<div class="jz-empty">暂无成绩，完成一局后自动上榜。</div>';
   }
@@ -274,10 +291,6 @@
     url.searchParams.set('code', code || ARCHIVE_CODES[projectId]);
     return url.pathname + url.search;
   }
-  function goLogin(projectId, mode, code) {
-    const next = projectId ? playUrl(projectId, mode, code) : location.pathname + location.search;
-    location.href = 'login.html?next=' + encodeURIComponent(next);
-  }
   function puzzleData(projectId, mode, code) {
     if (mode === 'archive') return window.JZYZ_ARCHIVE[projectId];
     const seed = codeSeed(code);
@@ -301,6 +314,32 @@
     toast('本题链接已复制，好友打开可挑战题号 ' + current.seed);
   }
 
+  /* ---------- 账号设置：免注册、零邮件 ---------- */
+  function closeAccount() { $('jzAccountMask').classList.remove('is-open'); }
+  function syncPlayer() {
+    if (!current) return;
+    const local = isLocalPlayer();
+    current.player.name = accountName();
+    current.player.userId = local ? null : siteUser.id;
+    current.player.key = local ? 'guest:' + guestCodeOf(siteUser) : 'user:' + siteUser.id;
+  }
+  function accountIdentityHtml() {
+    const local = isLocalPlayer();
+    return (local ? '本机游客 🎫' + escapeHtml(guestCodeOf(siteUser)) : '网站账号')
+      + ' <b>' + escapeHtml(accountName()) + '</b>';
+  }
+  function openAccount() {
+    const gcode = isGuestUser(siteUser) ? guestCodeOf(siteUser) : '';
+    $('jzAccountIdentity').innerHTML = accountIdentityHtml();
+    $('jzAccountNameInput').value = accountName();
+    $('jzAccountNote').textContent = '';
+    $('jzAccountGuestExtra').style.display = isLocalPlayer() ? '' : 'none';
+    $('jzAccountCopy').style.display = gcode ? '' : 'none';
+    $('jzAccountLogin').href = 'login.html?next=' + encodeURIComponent(location.pathname + location.search);
+    $('jzAccountMask').classList.add('is-open');
+    setTimeout(() => $('jzAccountNameInput').focus(), 30);
+  }
+
   /* ---------- 对局与计时 ---------- */
   function destroyCurrent() {
     if (!current) return;
@@ -311,13 +350,18 @@
   async function startPlay(projectId, mode, requestedCode) {
     if (!PROJECTS[projectId] || (mode !== 'archive' && mode !== 'random')) return;
     const code = mode === 'archive' ? ARCHIVE_CODES[projectId] : String(requestedCode || randomCode()).toUpperCase();
-    if (!await ensureSession()) { goLogin(projectId, mode, code); return; }
+    await ensureSession(); // 无网站账号时自动使用本机游客，全程零邮件
     if (mode === 'random' && !/^[A-Z0-9]{6}$/.test(code)) { toast('题目码须为 6 位字母或数字'); return; }
 
     destroyCurrent();
-    closeRank(); closeCode(); $('jzWinMask').classList.remove('is-open');
+    closeRank(); closeCode(); closeAccount(); $('jzWinMask').classList.remove('is-open');
     const data = puzzleData(projectId, mode, code);
-    const player = { name: accountName(), userId: siteUser.id, key: 'user:' + siteUser.id };
+    const local = isLocalPlayer();
+    const player = {
+      name: accountName(),
+      userId: local ? null : siteUser.id,
+      key: local ? 'guest:' + guestCodeOf(siteUser) : 'user:' + siteUser.id,
+    };
     $('jzArchiveView').style.display = 'none';
     $('jzGameView').classList.add('is-open');
     $('jzBackLink').textContent = '← 项目列表';
@@ -326,8 +370,8 @@
     $('jzGameSub').textContent = (mode === 'archive' ? '存档盘面' : '随机题目') + ' · 题号 ' + code + ' · ' + PROJECTS[projectId].spec;
     $('jzGameRule').textContent = PROJECTS[projectId].rule;
     const gcode = isGuestUser(siteUser) ? guestCodeOf(siteUser) : '';
-    $('jzIdentity').innerHTML = (gcode ? '游客账号 🎫' + escapeHtml(gcode) : '网站账号') + ` <b>${escapeHtml(player.name)}</b>`;
-    $('jzSideInfo').innerHTML = `<b>${PROJECTS[projectId].short}</b> · ${mode === 'archive' ? '存档盘面' : '随机题目'}<div>题号 <strong>${escapeHtml(code)}</strong></div><div>成绩将以此${gcode ? '游客' : '网站'}账号记录</div>`;
+    $('jzIdentity').innerHTML = (gcode ? (local ? '本机游客' : '游客账号') + ' 🎫' + escapeHtml(gcode) : '网站账号') + ` <b>${escapeHtml(player.name)}</b>`;
+    $('jzSideInfo').innerHTML = `<b>${PROJECTS[projectId].short}</b> · ${mode === 'archive' ? '存档盘面' : '随机题目'}<div>题号 <strong>${escapeHtml(code)}</strong></div><div>成绩记${local ? '本机（免注册、免邮件）' : '此网站账号'}</div>`;
     $('jzNewBtn').style.display = mode === 'random' ? '' : 'none';
     $('jzCodeBtn').style.display = mode === 'random' ? '' : 'none';
     $('jzRankBtn').style.display = mode === 'random' ? '' : 'none';
@@ -363,7 +407,7 @@
     const key = keyOf(play.projectId, 'random');
     if (!scores[key]) scores[key] = [];
     scores[key].push(rec); saveScores();
-    $('jzWinNote').textContent = '正在将本次成绩同步到全服排行榜…';
+    $('jzWinNote').textContent = isLocalPlayer() ? '正在记录本次成绩…' : '正在将本次成绩同步到全服排行榜…';
     $('jzWinMask').classList.add('is-open');
     let uploaded = false;
     try {
@@ -376,7 +420,9 @@
     if (current !== play) return;
     $('jzWinNote').textContent = uploaded
       ? (prev && ms < Number(prev.ms) ? '已刷新全服最佳成绩，并自动记入全服排行榜。' : '成绩已自动记入全服排行榜。')
-      : '云端暂未连接，本次成绩已保存在本机；修复云端后完成的新成绩会自动上传。';
+      : isLocalPlayer()
+        ? '成绩已保存在本机排行榜。当前为免注册游客，无需邮箱与邮件；如想参与全服排名，可在「账号设置」登录正式账号。'
+        : '云端暂未连接，本次成绩已保存在本机；修复云端后完成的新成绩会自动上传。';
   }
 
   function closeGame() {
@@ -384,7 +430,7 @@
     $('jzGameView').classList.remove('is-open');
     $('jzArchiveView').style.display = '';
     $('jzWinMask').classList.remove('is-open');
-    closeRank(); closeCode();
+    closeRank(); closeCode(); closeAccount();
     $('jzBackLink').textContent = '← 返回主页';
     $('jzBackLink').href = 'index.html';
     history.replaceState(null, '', location.pathname);
@@ -413,12 +459,40 @@
     if (!current) return;
     e.preventDefault(); closeGame();
   };
-  $('jzLoginBtn').onclick = () => {
-    if (isGuestUser(siteUser)) {
-      location.href = 'login.html?mode=convert&next=' + encodeURIComponent(location.pathname + location.search);
-    } else if (siteUser) toast('当前已登录：' + accountName());
-    else goLogin();
+  $('jzLoginBtn').onclick = openAccount;
+  $('jzAccountForm').onsubmit = e => {
+    e.preventDefault();
+    const name = $('jzAccountNameInput').value.trim();
+    if (!name) { $('jzAccountNote').textContent = '请输入名字'; return; }
+    if (!isLocalPlayer()) { $('jzAccountNote').textContent = '正式账号请在「个人主页 → 编辑资料」修改名字。'; return; }
+    setLocalGuestName(name);
+    siteUser = getLocalGuest(); siteProfile = null;
+    renderAccount(); syncPlayer(); renderCloudStatus(); renderRank();
+    $('jzAccountIdentity').innerHTML = accountIdentityHtml();
+    if (current) $('jzIdentity').innerHTML = accountIdentityHtml();
+    $('jzAccountNote').textContent = '名字已保存，无需邮箱与邮件';
+    toast('名字已保存：' + name);
   };
+  $('jzAccountCopy').onclick = async () => {
+    const g = guestCodeOf(siteUser);
+    if (!g) return;
+    await copyText(g); toast('游客代码已复制：' + g);
+  };
+  $('jzAccountRestore').onclick = async () => {
+    const code = $('jzAccountCodeInput').value.trim().toUpperCase();
+    try {
+      const r = await guestSignInWithCode(code);
+      siteUser = r.user; siteProfile = null;
+      renderAccount(); syncPlayer(); renderCloudStatus(); renderRank();
+      closeAccount();
+      toast('已回到游客身份：' + accountName());
+    } catch (err) {
+      $('jzAccountNote').textContent = (err && err.message) || '游客代码无效';
+    }
+  };
+  $('jzAccountClose').onclick = closeAccount;
+  $('jzAccountMask').onclick = e => { if (e.target === $('jzAccountMask')) closeAccount(); };
+  $('jzAccountCodeInput').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); });
   $('jzTabArchive').onclick = () => { history.replaceState(null, '', location.pathname); switchTab('archive'); };
   $('jzTabPredict').onclick = () => { history.replaceState(null, '', '#predict'); switchTab('predict'); };
   $('jzNewBtn').onclick = () => current && startPlay(current.projectId, 'random');
@@ -461,7 +535,7 @@
   $('jzCodeInput').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    closeCode(); closeRank();
+    closeCode(); closeRank(); closeAccount();
   });
 
   async function init() {

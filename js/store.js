@@ -105,11 +105,13 @@ function userName(user) {
 }
 
 /* ============================================================
- * 游客渠道：输入名字 -> 生成 8 位游客代码 -> 云端隐藏账号
- *   游客代码可用来回到原账号；转正为邮箱账号时 uid 不变，成绩不丢
+ * 游客渠道：输入名字 -> 生成 8 位游客代码 -> 纯本机身份
+ *   不调用任何 Supabase Auth 发信接口，因此无需邮箱、无需确认邮件、
+ *   也不受 email rate limit 影响；游客代码可用来回到原身份。
  * ============================================================ */
 const GUEST_DOMAIN = 'puzzle-hub.local';
 const GUEST_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LOCAL_GUEST_KEY = 'ph_local_guest';
 
 function guestCodeOf(user) {
   if (!user) return '';
@@ -121,7 +123,43 @@ function guestCodeOf(user) {
   return '';
 }
 function isGuestUser(user) {
-  return !!(user && user.email && String(user.email).endsWith('@' + GUEST_DOMAIN));
+  return !!(user && (user.is_local_guest
+    || (user.email && String(user.email).endsWith('@' + GUEST_DOMAIN))));
+}
+/* ---------- 本机游客：完全离线，零邮件 ---------- */
+function getLocalGuest() {
+  try {
+    const g = JSON.parse(localStorage.getItem(LOCAL_GUEST_KEY) || 'null');
+    if (g && g.code && g.is_local_guest) return g;
+  } catch (e) {}
+  return null;
+}
+function saveLocalGuest(g) {
+  try { localStorage.setItem(LOCAL_GUEST_KEY, JSON.stringify(g)); } catch (e) {}
+  try { localStorage.setItem('ph_guest_' + g.code, JSON.stringify(g)); } catch (e) {}
+  return g;
+}
+function makeLocalGuest(name, code) {
+  const display = String(name || '').trim().slice(0, 20) || '游客';
+  const c = String(code || newGuestCode()).toUpperCase();
+  return {
+    id: 'local-guest-' + c, code: c, name: display, is_local_guest: true,
+    user_metadata: { name: display, username: display, guest_code: c },
+  };
+}
+function createLocalGuest(name) { return saveLocalGuest(makeLocalGuest(name)); }
+function setLocalGuestName(name) {
+  const g = getLocalGuest();
+  if (!g) return null;
+  return saveLocalGuest(makeLocalGuest(name, g.code));
+}
+function findLocalGuest(code) {
+  const c = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length !== 8) return null;
+  try {
+    const g = JSON.parse(localStorage.getItem('ph_guest_' + c) || 'null');
+    return g && g.code === c ? g : null;
+  } catch (e) { return null; }
 }
 function newGuestCode() {
   let code = '', bytes = new Uint8Array(8);
@@ -138,69 +176,71 @@ function guestHash(s) {
 function guestEmail(code) { return 'guest-' + code.toLowerCase() + '@' + GUEST_DOMAIN; }
 function guestPassword(code) { return 'Gz9!' + code + guestHash('BAC-' + code); }
 
-/** 用已有游客代码回到原游客账号 */
+/** 用已有游客代码回到原游客身份（本机查找，不发任何邮件） */
 async function guestSignInWithCode(code) {
   const c = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.length !== 8) throw new Error('游客代码是 8 位字母或数字');
-  if (IS_DEMO_MODE) {
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem('ph_guest_' + c) || 'null'); } catch (e) {}
-    if (!saved) throw new Error('本机找不到这个游客代码');
-    lsSet(K.USER, saved);
-    return { user: saved, code: c };
+  const local = findLocalGuest(c);
+  if (local) {
+    saveLocalGuest(local);
+    if (IS_DEMO_MODE) lsSet(K.USER, local);
+    return { user: local, code: c };
   }
-  const { data, error } = await supabaseClient.auth.signInWithPassword({
-    email: guestEmail(c), password: guestPassword(c),
-  });
-  if (error) throw new Error(/Invalid login|credentials/i.test(error.message)
-    ? '游客代码无效，或该游客已经转正，请用邮箱密码登录'
-    : error.message);
-  return { user: data.user, code: c };
+  // 兼容早期"云端隐藏游客账号"（若当时已成功创建）
+  if (!IS_DEMO_MODE && typeof supabaseClient !== 'undefined' && supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email: guestEmail(c), password: guestPassword(c),
+      });
+      if (!error) return { user: data.user, code: c };
+    } catch (e) {}
+  }
+  throw new Error('本机找不到这个游客代码，请确认代码或直接生成新游客代码');
 }
 
-/** 输入名字，生成新游客代码并登录 */
+/** 输入名字，生成新游客代码（纯本机，零邮件） */
 async function guestSignUp(name) {
-  const display = String(name || '').trim().slice(0, 20) || '游客';
-  const code = newGuestCode();
-  const email = guestEmail(code), password = guestPassword(code);
+  const g = createLocalGuest(name);
+  if (IS_DEMO_MODE) lsSet(K.USER, g);
+  return { user: g, code: g.code };
+}
+
+/** 游客转正（可选）：旧云端游客保持 uid；本机游客则新建正式账号 */
+async function convertGuestAccount(email, password) {
+  const mail = String(email || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) throw new Error('请输入有效邮箱');
+  if (String(password || '').length < 6) throw new Error('密码至少 6 位');
   if (IS_DEMO_MODE) {
-    const user = { id: 'demo-guest-' + code, email, name: display,
-      user_metadata: { name: display, username: display, guest_code: code } };
+    const user = lsGet(K.USER, null) || getLocalGuest();
+    if (!user) throw new Error('请先以游客身份游玩');
+    user.email = mail; delete user.is_local_guest;
     lsSet(K.USER, user);
-    try { localStorage.setItem('ph_guest_' + code, JSON.stringify(user)); } catch (e) {}
-    return { user, code };
+    return user;
   }
+  const sessionUser = await getSession();
+  if (sessionUser && isGuestUser(sessionUser)) {
+    const { data, error } = await supabaseClient.auth.updateUser({ email: mail, password });
+    if (error) throw error;
+    return data.user;
+  }
+  const g = getLocalGuest();
+  if (!g) throw new Error('当前不是游客账号');
   const { data, error } = await supabaseClient.auth.signUp({
-    email, password, options: { data: { name: display, username: display, guest_code: code } },
+    email: mail, password,
+    options: { data: { name: g.name, username: g.name } },
   });
   if (error) throw error;
   let user = data.user;
   if (!data.session) {
-    const { data: signed, error: signErr } = await supabaseClient.auth.signInWithPassword({ email, password });
+    const { data: signed, error: signErr } = await supabaseClient.auth.signInWithPassword({ email: mail, password });
     if (signErr) {
       if (/confirm|Email not confirmed/i.test(signErr.message)) throw new Error('EMAIL_CONFIRM_REQUIRED');
       throw signErr;
     }
     user = signed.user;
   }
-  return { user, code };
-}
-
-/** 游客转正：同一 uid，名字、成绩、排行榜记录全部保留 */
-async function convertGuestAccount(email, password) {
-  const mail = String(email || '').trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) throw new Error('请输入有效邮箱');
-  if (String(password || '').length < 6) throw new Error('密码至少 6 位');
-  if (IS_DEMO_MODE) {
-    const user = lsGet(K.USER, null);
-    if (!user) throw new Error('请先登录游客账号');
-    user.email = mail; delete user.is_guest;
-    lsSet(K.USER, user);
-    return user;
-  }
-  const { data, error } = await supabaseClient.auth.updateUser({ email: mail, password });
-  if (error) throw error;
-  return data.user;
+  try { localStorage.removeItem(LOCAL_GUEST_KEY); } catch (e) {}
+  return user;
 }
 
 /* ============================================================

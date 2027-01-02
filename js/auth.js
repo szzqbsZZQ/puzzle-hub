@@ -28,8 +28,8 @@ function setMode(next) {
     : isGuest ? '游客体验' : '转正为正式账号';
   $('authSubtitle').textContent = isLogin ? '登录以继续你的脑力之旅'
     : isRegister ? '加入脑力大世界，开始挑战'
-    : isGuest ? '输入名字即可生成游客代码，成绩计入全服排行'
-    : '绑定邮箱与密码，名字、游客成绩与排行全部保留';
+    : isGuest ? '输入名字即可生成游客代码，无需邮箱、无需邮件，打开就能玩'
+    : '绑定邮箱与密码后可参与全服排行（可选，不影响游客游玩）';
   $('authSubmit').textContent = isLogin ? '登录' : isRegister ? '注册'
     : isGuest ? '生成游客代码' : '转正并保存';
 
@@ -45,7 +45,7 @@ function setMode(next) {
   const hints = {
     login: `还没有账号？<a href="${modeUrl('register')}" id="switchLink">免费注册</a> · <a href="${modeUrl('guest')}">游客体验</a>`,
     register: `已有账号？<a href="${modeUrl('login')}" id="switchLink">去登录</a>`,
-    guest: `已有代码请在上方输入 · <a href="${modeUrl('convert')}" id="convertLink">转正为正式账号</a>`,
+    guest: `免注册、免邮件，输入名字即可游玩 · <a href="${modeUrl('convert')}" id="convertLink">转正为正式账号（可选）</a>`,
     convert: `<a href="${modeUrl('guest')}">返回游客登录</a>`,
   };
   $('authHint').innerHTML = hints[mode];
@@ -64,7 +64,7 @@ function showError(msg) {
 }
 function translateError(err) {
   const msg = (err && err.message) || '操作失败';
-  if (msg === 'EMAIL_CONFIRM_REQUIRED') return '游客账号需要邮箱确认。请在 Supabase 控制台 → Authentication → Providers → Email 关闭「Confirm email」后重试（正式注册也会免确认）。';
+  if (msg === 'EMAIL_CONFIRM_REQUIRED') return '转正需要邮箱确认，但内置邮件额度受限。请在 Supabase 控制台 → Authentication → Providers → Email 关闭「Confirm email」后重试；不转正也完全可以继续游玩。';
   if (msg.toLowerCase().includes('email rate limit exceeded') || msg.toLowerCase().includes('over_email_send_rate_limit'))
     return '邮件发送额度已用完：Supabase 内置邮件服务每小时仅约 2 封。请在 Supabase 控制台 → Authentication → Providers → Email 关闭「Confirm email」（注册后直接登录、不再发信），或配置自定义 SMTP 提高额度。';
   if (msg.includes('Email address not authorized')) return '内置邮件服务只发给项目团队成员邮箱。请关闭「Confirm email」，或配置自定义 SMTP。';
@@ -101,8 +101,8 @@ function showGuestResult(code) {
 
   if (mode === 'convert') {
     try {
-      const u = await getSession();
-      if (!u) { showError('请先以游客身份登录，再转正'); setMode('guest'); }
+      const u = (await getSession()) || getLocalGuest();
+      if (!u) { showError('请先以游客身份游玩，再转正'); setMode('guest'); }
       else if (!isGuestUser(u)) showError('当前账号已是正式账号，无需转正');
     } catch (e) { showError('无法读取当前账号，请重新登录'); }
   }
