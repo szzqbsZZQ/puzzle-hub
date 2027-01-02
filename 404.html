@@ -24,12 +24,14 @@
   (function () {
     var path = location.pathname;
     var room = path.match(/^(.*?\/)multiplayer\.html\/([A-Za-z0-9]{6})\/?$/i);
+    var jz = path.match(/^(.*?\/)jingzuyizhan(?:\/|$)/i);
     var page = path.match(/^(.*?\/)[A-Za-z0-9_\-]+\.html(?:\/|$)/i);
-    var base = room ? room[1] : (page ? page[1]
-      : (location.hostname === 'szzqbszzq.github.io' ? '/puzzle-hub/' : '/'));
+    var base = room ? room[1] : (jz ? jz[1] : (page ? page[1]
+      : (location.hostname === 'szzqbszzq.github.io' ? '/puzzle-hub/' : '/')));
     if (base.charAt(base.length - 1) !== '/') base += '/';
     var target = room
       ? base + 'multiplayer.html?code=' + room[2].toUpperCase() + '&frompath=1'
+      : jz ? base + 'jingzuyizhan/index.html' + location.hash
       : base + 'index.html';
     if (path !== target) location.replace(location.origin + target);
   })();

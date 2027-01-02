@@ -195,9 +195,28 @@ function buildNavMenus() {
   // 兼容房间子级路径 multiplayer.html/XXXXXX：取路径中的 .html 文件名而非最后一段
   const segs = location.pathname.split('/').filter(Boolean);
   const here = (segs.find(s => /\.html$/i.test(s)) || 'index.html').toLowerCase();
+  const siteRoot = location.pathname.indexOf('/puzzle-hub/') === 0 ? '/puzzle-hub/' : '/';
+  const jzUrl = siteRoot + 'jingzuyizhan/';
+  const jzHere = location.pathname.indexOf('/jingzuyizhan') >= 0;
+
+  // 顶部二级菜单：竞逐弈战（项目存档 / 排名预测）
+  let jz = $('navJzDrop');
+  if (!jz) {
+    jz = document.createElement('div');
+    jz.id = 'navJzDrop';
+    jz.className = 'nav-dropdown';
+    actions.insertBefore(jz, more);
+  }
+  jz.innerHTML =
+    '<button class="btn btn-ghost nav-drop-btn" id="navJzBtn" aria-haspopup="true">⚔️ 竞逐弈战 <span class="nav-caret">▾</span></button>' +
+    '<div class="nav-drop-menu" id="navJzMenu">' +
+      `<a href="${jzUrl}" class="nav-drop-item ${jzHere ? 'cur' : ''}"><span>📁</span>项目存档</a>` +
+      `<a href="${jzUrl}#predict" class="nav-drop-item"><span>🔮</span>排名预测（暂不开放）</a>` +
+    '</div>';
+  bindDropdown(jz, $('navJzBtn'));
+
   const links = [
     ['index.html', '🏠', '首页'],
-    ['puzzles.html', '🧩', '解谜'],
     ['challenges.html', '🧠', '益智游戏 / 脑力题目'],
     ['play.html?mode=puzzle&type=lightup', '💡', '点灯游戏'],
     ['teams.html', '👥', '团队'],
@@ -209,6 +228,8 @@ function buildNavMenus() {
   more.innerHTML =
     '<button class="btn btn-ghost nav-drop-btn" id="navMoreBtn" aria-haspopup="true">☰ 全部功能 <span class="nav-caret">▾</span></button>' +
     '<div class="nav-drop-menu" id="navMoreMenu">' +
+      `<a href="${jzUrl}" class="nav-drop-item ${jzHere ? 'cur' : ''}"><span>⚔️</span>竞逐弈战</a>` +
+      '<div class="nav-drop-sep"></div>' +
       links.map(([href, ico, text]) => `<a href="${href}" class="nav-drop-item ${href.split('?')[0] === here ? 'cur' : ''}"><span>${ico}</span>${text}</a>`).join('') +
       '<div class="nav-drop-sep"></div>' +
       '<a href="diagnose.html" class="nav-drop-item"><span>🩺</span>诊断工具</a>' +
