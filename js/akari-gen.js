@@ -19,7 +19,7 @@
   }
 
   function codeToSeed(code) {
-    const s = String(code || 'SFT001').toUpperCase();
+    const s = String(code || 'BAC001').toUpperCase();
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) {
       h = Math.imul(h ^ s.charCodeAt(i), 16777619);

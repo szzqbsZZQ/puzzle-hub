@@ -9,73 +9,7 @@ const $ = (id) => document.getElementById(id);
 let currentUser = null;
 let currentProfile = null;
 
-/* ============================================================
- * 开屏特效：每个会话只播放一次（sessionStorage），可点击跳过
- * 全新视觉：星云光晕 + 旋转星轨 + 上升粒子 + 逐字标题 + 能量汇聚
- * ============================================================ */
-(function playSplash() {
-  try {
-    if (sessionStorage.getItem('ph_splash_played') === '1') return;
-  } catch (e) { /* 隐私模式下忽略 */ }
-
-  // 漂浮星尘（上升动画）
-  let dust = '';
-  for (let i = 0; i < 30; i++) {
-    const left = (Math.random() * 100).toFixed(1);
-    const delay = (Math.random() * 3).toFixed(2);
-    const dur = (2.5 + Math.random() * 2.5).toFixed(2);
-    const size = (2 + Math.random() * 3).toFixed(1);
-    dust += `<span class="sp-dust" style="left:${left}%;width:${size}px;height:${size}px;animation-delay:${delay}s;animation-duration:${dur}s"></span>`;
-  }
-  // 轨道上的装饰星
-  let orbitStars = '';
-  for (let i = 0; i < 8; i++) {
-    const deg = i * 45;
-    orbitStars += `<span class="sp-orbit-dot" style="transform:rotate(${deg}deg)"></span>`;
-  }
-  // 标题逐字（品牌名）
-  const brand = '脑力大世界';
-  let brandChars = '';
-  for (let i = 0; i < brand.length; i++) {
-    brandChars += `<span style="animation-delay:${(0.6 + i * 0.12).toFixed(2)}s">${brand[i]}</span>`;
-  }
-
-  const splash = document.createElement('div');
-  splash.className = 'splash';
-  splash.innerHTML =
-    '<div class="sp-nebula"></div>' +
-    '<div class="sp-aurora"></div>' +
-    '<div class="sp-grid"></div>' +
-    '<div class="sp-dusts">' + dust + '</div>' +
-    '<div class="sp-core">' +
-      '<div class="sp-orbit sp-orbit-a"></div>' +
-      '<div class="sp-orbit sp-orbit-b"></div>' +
-      '<div class="sp-orbit-dots">' + orbitStars + '</div>' +
-      '<div class="sp-halo"></div>' +
-      '<div class="sp-emblem"><img src="assets/sft-logo.svg" alt="SFT" /></div>' +
-    '</div>' +
-    '<div class="sp-content">' +
-      '<div class="sp-welcome">W E L C O M E&nbsp;&nbsp;T O</div>' +
-      '<div class="sp-title">' + brandChars + '</div>' +
-      '<div class="sp-subtitle">开启你的脑力冒险</div>' +
-      '<div class="sp-divider"><i></i><span>✦</span><i></i></div>' +
-      '<div class="sp-by">SFT 团队 · 出品</div>' +
-    '</div>' +
-    '<div class="sp-progress"><i></i></div>' +
-    '<div class="sp-skip">点击任意处跳过 <span>›</span></div>';
-  (document.body || document.documentElement).appendChild(splash);
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    splash.classList.add('hide');
-    try { sessionStorage.setItem('ph_splash_played', '1'); } catch (e) {}
-    setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 900);
-  };
-  splash.addEventListener('click', close);
-  splash.addEventListener('touchstart', close, { passive: true });
-  setTimeout(close, 3600);
-})();
+/* 全站不播放开屏特效，页面加载后直接进入内容。 */
 
 function showToast(msg) {
   const toast = $('toast');
@@ -199,21 +133,35 @@ function buildNavMenus() {
   const jzUrl = siteRoot + 'jingzuyizhan/';
   const jzHere = location.pathname.indexOf('/jingzuyizhan') >= 0;
 
-  // 顶部二级菜单：竞逐弈战（项目存档 / 排名预测）
+  // 主站只保留竞逐入口；项目存档 / 排名预测由竞逐独立页面自己管理。
   let jz = $('navJzDrop');
-  if (!jz) {
-    jz = document.createElement('div');
-    jz.id = 'navJzDrop';
-    jz.className = 'nav-dropdown';
-    actions.insertBefore(jz, more);
+  let jzLink = $('navJzLink');
+  if (jzHere) {
+    if (jzLink) jzLink.remove();
+    if (!jz) {
+      jz = document.createElement('div');
+      jz.id = 'navJzDrop';
+      jz.className = 'nav-dropdown';
+      actions.insertBefore(jz, more);
+    }
+    jz.innerHTML =
+      '<button class="btn btn-ghost nav-drop-btn" id="navJzBtn" aria-haspopup="true">⚔️ 竞逐弈战 <span class="nav-caret">▾</span></button>' +
+      '<div class="nav-drop-menu" id="navJzMenu">' +
+        `<a href="${jzUrl}" class="nav-drop-item cur"><span>📁</span>项目存档</a>` +
+        `<a href="${jzUrl}#predict" class="nav-drop-item"><span>🔮</span>排名预测（暂不开放）</a>` +
+      '</div>';
+    bindDropdown(jz, $('navJzBtn'));
+  } else {
+    if (jz) jz.remove();
+    if (!jzLink) {
+      jzLink = document.createElement('a');
+      jzLink.id = 'navJzLink';
+      jzLink.className = 'btn btn-ghost nav-drop-btn';
+      actions.insertBefore(jzLink, more);
+    }
+    jzLink.href = jzUrl;
+    jzLink.textContent = '⚔️ 竞逐弈战';
   }
-  jz.innerHTML =
-    '<button class="btn btn-ghost nav-drop-btn" id="navJzBtn" aria-haspopup="true">⚔️ 竞逐弈战 <span class="nav-caret">▾</span></button>' +
-    '<div class="nav-drop-menu" id="navJzMenu">' +
-      `<a href="${jzUrl}" class="nav-drop-item ${jzHere ? 'cur' : ''}"><span>📁</span>项目存档</a>` +
-      `<a href="${jzUrl}#predict" class="nav-drop-item"><span>🔮</span>排名预测（暂不开放）</a>` +
-    '</div>';
-  bindDropdown(jz, $('navJzBtn'));
 
   const links = [
     ['index.html', '🏠', '首页'],

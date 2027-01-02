@@ -4,140 +4,112 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <base href="../" />
-  <title>竞逐弈战 · 脑力大世界</title>
-  <meta name="description" content="竞逐弈战：项目存档、同规格随机盘面练习、自动判对与计时排行榜。" />
+  <title>竞逐弈战 · BAC</title>
+  <meta name="description" content="BAC 竞逐弈战：项目存档、同规格随机盘面、自动判对与全服计时排行榜。" />
   <link rel="icon" href="assets/sft-logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="jingzuyizhan/jzyz.css" />
 </head>
 <body class="jz-page">
-  <header class="navbar">
-    <div class="nav-inner">
-      <a href="index.html" class="brand"><img src="assets/sft-logo.svg" alt="SFT" class="brand-logo"><span>脑力大世界</span></a>
-      <nav class="nav-links">
-        <a href="index.html" class="nav-link">首页</a>
-        <a href="puzzles.html" class="nav-link">解谜</a>
-        <a href="challenges.html" class="nav-link">脑力题目</a>
-        <a href="teams.html" class="nav-link">团队</a>
-        <a href="multiplayer.html" class="nav-link">联机对战</a>
-        <a href="rank.html" class="nav-link">排行榜</a>
-      </nav>
-      <nav class="nav-actions">
-        <span id="userChip" class="user-chip hidden"></span>
-        <a id="loginLink" href="login.html" class="btn btn-ghost">登录</a>
-        <a id="registerLink" href="login.html?mode=register" class="btn btn-primary">免费注册</a>
-        <button id="logoutBtn" class="btn btn-ghost hidden">退出</button>
-      </nav>
-    </div>
-  </header>
-  <div id="demoBanner" class="demo-banner hidden">
-    <span class="demo-dot"></span>
-    <span>当前为 <strong>演示模式</strong>：数据保存在本地浏览器。配置 Supabase 后自动启用真实登录与数据库。</span>
+  <div class="jz-background" aria-hidden="true">
+    <span class="jz-orbit jz-orbit-a"></span><span class="jz-orbit jz-orbit-b"></span>
+    <span class="jz-dot jz-dot-a"></span><span class="jz-dot jz-dot-b"></span>
+    <span class="jz-dot jz-dot-c"></span><span class="jz-dot jz-dot-d"></span>
   </div>
 
-  <main class="jz-wrap">
+  <main class="jz-shell">
+    <div class="jz-topbar"><a href="index.html" class="jz-home">← 返回主页</a></div>
+
     <div id="jzArchiveView">
-      <div class="jz-head">
-        <div class="jz-eyebrow">⚔️ 竞逐弈战 · 热身预战</div>
-        <h1>竞逐弈战</h1>
-        <p>项目存档练习 · 同规格随机盘面 · 自动判对与计时排行榜</p>
-      </div>
-      <div class="jz-tabs">
-        <button class="jz-tab is-active" id="jzTabArchive">📁 项目存档</button>
-        <button class="jz-tab" id="jzTabPredict">🔮 排名预测</button>
+      <div class="jz-tabs" role="tablist" aria-label="竞逐弈战功能">
+        <button class="jz-tab is-active" id="jzTabArchive" role="tab" aria-selected="true">项目存档</button>
+        <button class="jz-tab" id="jzTabPredict" role="tab" aria-selected="false">排名预测</button>
       </div>
 
       <section id="jzSectionArchive">
         <div class="jz-grid" id="jzProjects"></div>
+        <div class="jz-cloud-note" id="jzCloudNote">正在连接全服排行榜…</div>
       </section>
 
       <section id="jzSectionPredict" style="display:none">
         <div class="jz-card jz-closed">
-          <div class="jz-ico">🔮</div>
-          <h2>排名预测 · 暂不开放</h2>
-          <p>该模块将在比赛正式阶段开放，敬请期待。</p>
+          <div class="jz-ico">◇</div>
+          <h2>排名预测</h2>
+          <p>暂不开放</p>
         </div>
       </section>
     </div>
 
     <section id="jzGameView" class="jz-game">
       <div class="jz-game-head">
-        <div>
-          <h2 id="jzGameTitle"></h2>
-          <div class="jz-sub" id="jzGameSub"></div>
-        </div>
+        <div><h1 id="jzGameTitle"></h1><div class="jz-sub" id="jzGameSub"></div></div>
         <div class="jz-clock" id="jzClock">00:00.0</div>
       </div>
       <div class="jz-layout">
         <div>
           <div class="jz-tools">
-            <button class="jz-btn sm" id="jzBackBtn">← 返回列表</button>
+            <button class="jz-btn sm" id="jzBackBtn">← 项目列表</button>
             <button class="jz-btn sm" id="jzUndoBtn">↶ 撤销</button>
             <button class="jz-btn sm" id="jzRedoBtn">↷ 重做</button>
             <button class="jz-btn sm" id="jzResetBtn">⟲ 重新开始</button>
             <span class="jz-spacer"></span>
             <button class="jz-btn sm primary" id="jzSubmitBtn">✓ 检查 / 提交</button>
           </div>
-          <div class="jz-card jz-board-card">
+          <div class="jz-board-card">
             <div class="jz-board-stage" id="jzBoardMount"></div>
             <div class="jz-note" id="jzCheckNote"></div>
           </div>
         </div>
         <aside class="jz-side">
           <div class="jz-card jz-side-card">
-            <h3>当前选手与题面</h3>
+            <h2>当前选手与题面</h2>
             <div class="jz-identity" id="jzIdentity"></div>
-            <div class="jz-rule" style="margin-top:10px" id="jzGameRule"></div>
+            <div class="jz-rule" id="jzGameRule"></div>
           </div>
           <div class="jz-card jz-side-card">
-            <h3>🏆 最佳成绩排行</h3>
+            <div class="jz-rank-head"><h2>全服最佳排行</h2><button class="jz-rank-refresh" id="jzRankRefresh" title="刷新全服排行榜">↻</button></div>
+            <div class="jz-rank-status" id="jzRankStatus"></div>
             <div id="jzSideRank"></div>
-            <div class="jz-empty" style="margin-top:10px" id="jzSideInfo"></div>
+            <div class="jz-side-info" id="jzSideInfo"></div>
           </div>
         </aside>
       </div>
     </section>
   </main>
 
-  <!-- 入场登记弹窗：编号 / 名字 / 口令，默认 0 即可进入 -->
-  <div class="jz-mask" id="jzJoinMask">
+  <div class="jz-mask" id="jzJoinMask" role="dialog" aria-modal="true" aria-labelledby="jzJoinTitle">
     <div class="jz-modal">
-      <h3 id="jzJoinTitle"></h3>
-      <p>选手登记 · <span id="jzJoinMode"></span>。编号、名字、口令默认填 0 即可进入，用于记录成绩。</p>
+      <h2 id="jzJoinTitle"></h2>
+      <p>选手登记 · <span id="jzJoinMode"></span><br />编号、名字、口令默认均为 0，进入后开始计时。</p>
       <form id="jzJoinForm" autocomplete="off">
         <div class="jz-field"><label for="jzInId">编号</label><input id="jzInId" value="0" maxlength="24" /></div>
         <div class="jz-field"><label for="jzInName">名字</label><input id="jzInName" value="0" maxlength="24" /></div>
-        <div class="jz-field"><label for="jzInPass">口令</label><input id="jzInPass" value="0" maxlength="64" /></div>
+        <div class="jz-field"><label for="jzInPass">口令</label><input id="jzInPass" type="password" value="0" maxlength="64" /></div>
         <div class="jz-note" id="jzJoinNote"></div>
         <div class="jz-modal-actions">
           <button type="button" class="jz-btn" id="jzJoinCancel">取消</button>
-          <button type="submit" class="jz-btn primary" id="jzJoinGo">进入盘面并开始计时</button>
+          <button type="submit" class="jz-btn primary" id="jzJoinGo">进入盘面</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 答对结果弹窗 -->
-  <div class="jz-mask" id="jzWinMask">
-    <div class="jz-modal">
-      <div class="jz-result-ico">🎉</div>
-      <h3 style="text-align:center">作答正确</h3>
+  <div class="jz-mask" id="jzWinMask" role="dialog" aria-modal="true" aria-labelledby="jzWinTitle">
+    <div class="jz-modal jz-result">
+      <div class="jz-result-ico">✓</div>
+      <h2 id="jzWinTitle">作答正确</h2>
       <div class="jz-result-time" id="jzWinTime"></div>
-      <p id="jzWinNote" style="text-align:center"></p>
-      <div class="jz-modal-actions" style="justify-content:center">
+      <p id="jzWinNote"></p>
+      <div class="jz-modal-actions">
         <button class="jz-btn" id="jzWinBack">返回列表</button>
         <button class="jz-btn primary" id="jzWinAgain">再来一局</button>
       </div>
     </div>
   </div>
-
-  <footer class="footer"><div class="footer-bottom">脑力大世界 · 竞逐弈战 · © 2026</div></footer>
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="jz-toast" hidden></div>
 
   <script src="js/vendor/supabase.js"></script>
   <script src="js/config.js"></script>
   <script src="js/store.js"></script>
-  <script src="js/common.js"></script>
   <script src="jingzuyizhan/jzyz-data.js"></script>
   <script src="jingzuyizhan/jzyz-gen.js"></script>
   <script src="jingzuyizhan/jzyz-engine.js"></script>
